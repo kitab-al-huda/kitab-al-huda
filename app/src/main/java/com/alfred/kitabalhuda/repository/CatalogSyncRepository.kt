@@ -3,6 +3,7 @@ package com.alfred.kitabalhuda.repository
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import androidx.core.content.edit
 import com.alfred.kitabalhuda.database.dao.AudioDao
 import com.alfred.kitabalhuda.database.dao.ReciteurDao
 import com.alfred.kitabalhuda.database.entity.AudioEntity
@@ -121,14 +122,14 @@ class SharedPreferencesCatalogSyncStore(
         sharedPreferences.getLong(KEY_LAST_SYNC_TIME_MS, 0L)
 
     override fun setLastSyncTimeMs(timestampMs: Long) {
-        sharedPreferences.edit().putLong(KEY_LAST_SYNC_TIME_MS, timestampMs).apply()
+        sharedPreferences.edit { putLong(KEY_LAST_SYNC_TIME_MS, timestampMs) }
     }
 
     override fun getLocalCatalogVersion(): Int =
         sharedPreferences.getInt(KEY_LOCAL_CATALOG_VERSION, 0)
 
     override fun setLocalCatalogVersion(version: Int) {
-        sharedPreferences.edit().putInt(KEY_LOCAL_CATALOG_VERSION, version).apply()
+        sharedPreferences.edit { putInt(KEY_LOCAL_CATALOG_VERSION, version) }
     }
 
     companion object {

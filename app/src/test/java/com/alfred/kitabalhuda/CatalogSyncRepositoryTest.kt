@@ -4,12 +4,15 @@ import com.alfred.kitabalhuda.database.dao.AudioDao
 import com.alfred.kitabalhuda.database.dao.ReciteurDao
 import com.alfred.kitabalhuda.database.entity.AudioEntity
 import com.alfred.kitabalhuda.database.entity.ReciteurEntity
+import com.alfred.kitabalhuda.network.CatalogResponse
+import com.alfred.kitabalhuda.network.ZeroRatedManifestResponse
 import com.alfred.kitabalhuda.repository.CatalogHttpFetcher
 import com.alfred.kitabalhuda.repository.CatalogSyncRepository
 import com.alfred.kitabalhuda.repository.CatalogSyncResult
 import com.alfred.kitabalhuda.repository.CatalogSyncStore
 import com.alfred.kitabalhuda.repository.CatalogUrlBuilder
 import com.alfred.kitabalhuda.repository.SkipReason
+import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -22,6 +25,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
 import java.util.Locale
@@ -696,6 +700,83 @@ class CatalogSyncRepositoryTest {
             fail("Expected CancellationException to be rethrown")
         } catch (e: CancellationException) {
             assertTrue(e.message?.contains("cancelled") == true)
+        }
+    }
+
+    @Test
+    fun gsonContract_parsesPublishedSiteCatalogAndZeroRatedManifestsEndToEnd() = runBlocking {
+        val gson = Gson()
+        val workspaceRoot = File(System.getProperty("user.dir") ?: ".").let { cwd ->
+            if (cwd.name == "app") cwd.parentFile?.parentFile else cwd.parentFile
+        }
+        val siteDataDir = File(workspaceRoot, "kitab-al-huda-site/data")
+        val catalogFile = File(siteDataDir, "catalog.json")
+        val afasyFile = File(siteDataDir, "zero_rated/afasy.json")
+        val minshawiFile = File(siteDataDir, "zero_rated/minshawi.json")
+
+        if (catalogFile.isFile && afasyFile.isFile && minshawiFile.isFile) {
+            val catalogRaw = catalogFile.readText(Charsets.UTF_8)
+            val afasyRaw = afasyFile.readText(Charsets.UTF_8)
+            val minshawiRaw = minshawiFile.readText(Charsets.UTF_8)
+
+            val catalog = gson.fromJson(catalogRaw, CatalogResponse::class.java)
+            assertEquals(1, catalog.catalogVersion)
+            assertEquals(14, catalog.reciters.size)
+
+            val zeroRatedReciters = catalog.reciters.filter { it.isZeroRated }
+            val classicReciters = catalog.reciters.filterNot { it.isZeroRated }
+            assertEquals(listOf(1, 6), zeroRatedReciters.map { it.id })
+            assertEquals(12, classicReciters.size)
+
+            for (dto in zeroRatedReciters) {
+                assertTrue("Valid zeroRatedManifestUrl for id=${dto.id}", CatalogUrlBuilder.isValidHttpUrl(dto.zeroRatedManifestUrl))
+                assertTrue("manifestVersion >= 1 for id=${dto.id}", dto.manifestVersion >= 1)
+            }
+            for (dto in classicReciters) {
+                assertTrue("Valid serverUrl for id=${dto.id}", CatalogUrlBuilder.isValidHttpUrl(dto.serverUrl))
+                assertEquals(114, CatalogUrlBuilder.parseAvailableSurahs(dto.availableSurahs).size)
+            }
+
+            val afasyManifest = gson.fromJson(afasyRaw, ZeroRatedManifestResponse::class.java)
+            assertEquals(1, afasyManifest.reciterId)
+            assertEquals(1, afasyManifest.manifestVersion)
+            assertEquals(122, afasyManifest.tracks.size)
+            assertTrue(afasyManifest.tracks.all { it.s in 1..114 && it.p >= 1 && it.m.isNotBlank() })
+
+            val minshawiManifest = gson.fromJson(minshawiRaw, ZeroRatedManifestResponse::class.java)
+            assertEquals(6, minshawiManifest.reciterId)
+            assertEquals(1, minshawiManifest.manifestVersion)
+            assertEquals(111, minshawiManifest.tracks.size)
+            assertTrue(minshawiManifest.tracks.all { it.s in 1..114 && it.p >= 1 && it.m.isNotBlank() })
+
+            // Run CatalogSyncRepository end-to-end from empty DB against the real published JSONs
+            val reciteurDao = FakeReciteurDao()
+            val audioDao = FakeAudioDao()
+            val syncStore = InMemoryCatalogSyncStore()
+            val fetcher = FakeCatalogHttpFetcher { url ->
+                when (url) {
+                    CatalogSyncRepository.DEFAULT_CATALOG_URL -> catalogRaw
+                    "https://kitab-al-huda.github.io/data/zero_rated/afasy.json" -> afasyRaw
+                    "https://kitab-al-huda.github.io/data/zero_rated/minshawi.json" -> minshawiRaw
+                    else -> throw AssertionError("Unexpected URL requested: $url")
+                }
+            }
+            val repo = CatalogSyncRepository(reciteurDao, audioDao, syncStore, fetcher, clock = { 10_000L })
+            val result = repo.syncIfNeeded()
+
+            // 12 classic * 114 + 122 Afasy + 111 Minshawi = 1601 tracks across 14 reciters
+            assertEquals(
+                CatalogSyncResult.Updated(catalogVersion = 1, recitersSynced = 14, audioTracksUpserted = 1601),
+                result
+            )
+            assertEquals(14, reciteurDao.store.size)
+            assertEquals(122, audioDao.getAudiosByReciteurDirect(1).size)
+            assertEquals(111, audioDao.getAudiosByReciteurDirect(6).size)
+            assertEquals(114, audioDao.getAudiosByReciteurDirect(10).size)
+            assertEquals(
+                "https://cdn.mp3quran.net/audio/omar-kazabri/r1/001.mp3",
+                audioDao.getAudioByKey(10, 1, 1)?.urlWeb
+            )
         }
     }
 }
