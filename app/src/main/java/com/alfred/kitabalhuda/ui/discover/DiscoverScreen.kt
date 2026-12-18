@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -332,13 +333,25 @@ private fun ReciterCard(
                     shape = RoundedCornerShape(8.dp),
                     color = GoldContainer
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.badge_free),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = GoldLight,
-                        fontWeight = FontWeight.Bold,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DataSaverOn,
+                            contentDescription = null,
+                            tint = GoldLight,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = stringResource(id = R.string.badge_zero_rated),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

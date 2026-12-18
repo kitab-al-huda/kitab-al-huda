@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -209,7 +211,8 @@ private fun ReciterSelectionContent(
                                         text = reciter.nom,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
 
                                     if (isZeroRated) {
@@ -218,14 +221,26 @@ private fun ReciterSelectionContent(
                                             color = TealDark,
                                             shape = RoundedCornerShape(4.dp)
                                         ) {
-                                            Text(
-                                                text = stringResource(id = R.string.badge_free),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TealAccent,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp,
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DataSaverOn,
+                                                    contentDescription = null,
+                                                    tint = TealAccent,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = stringResource(id = R.string.badge_zero_rated),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TealAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
                                     }
                                 }
