@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
-import androidx.work.WorkManager
 import com.alfred.kitabalhuda.databinding.ActivityMainBinding
 import com.google.android.material.bottomnavigation.BottomNavigationView
 
@@ -80,9 +79,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         
-        // Initialiser WorkManager
-        WorkManager.getInstance(applicationContext)
-
         // Afficher les dialogs distants si nécessaire
         lifecycleScope.launch {
             com.alfred.kitabalhuda.utils.DialogManager.showIfNeeded(this@MainActivity)

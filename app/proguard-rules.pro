@@ -65,24 +65,8 @@
 -keep class com.google.gson.internal.UnsafeAllocator { *; }
 -keep class com.google.gson.internal.bind.TreeTypeAdapter$SingleTypeFactory { *; }
 
-# WorkManager rules
--keep class androidx.work.** { *; }
--keep class * extends androidx.work.ListenableWorker { *; }
--keep class * extends androidx.work.Worker { *; }
--keep class * extends androidx.work.CoroutineWorker { *; }
-
-# Glide rules
--keep public class * implements com.bumptech.glide.module.GlideModule
--keep public class * extends com.bumptech.glide.module.AppGlideModule
--keep public class * extends com.bumptech.glide.module.LibraryGlideModule
--keep class com.bumptech.glide.GeneratedAppGlideModuleImpl
--keep class com.bumptech.glide.Glide { *; }
--keep class com.bumptech.glide.load.resource.bitmap.HardwareConfigState { *; }
-
 # Media3 (ExoPlayer) rules
 -keep class androidx.media3.exoplayer.** { *; }
--keep class androidx.media3.ui.** { *; }
--keep class androidx.media3.exoplayer.dash.** { *; }
 
 # Keep enums
 -keepclassmembers enum * {

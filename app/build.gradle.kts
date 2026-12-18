@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    id("kotlin-kapt")
+    alias(libs.plugins.ksp)
 }
 
 // --- Charger les variables depuis .env ---
@@ -79,10 +79,8 @@ android {
     }
 }
 
-kapt {
-    arguments {
-        arg("room.schemaLocation", "$projectDir/schemas")
-    }
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -99,8 +97,7 @@ dependencies {
     // Room Database
     implementation("androidx.room:room-runtime:2.7.1")
     implementation("androidx.room:room-ktx:2.7.1")
-    implementation("androidx.room:room-paging:2.7.1")
-    kapt("androidx.room:room-compiler:2.7.1")
+    ksp("androidx.room:room-compiler:2.7.1")
     
     // Retrofit for network calls
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
@@ -109,31 +106,22 @@ dependencies {
     // GSON for JSON parsing
     implementation("com.google.code.gson:gson:2.10.1")
     
-    // WorkManager
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
-    
     // Preference
     implementation("androidx.preference:preference-ktx:1.2.1")
-    
-    // Paging
-    implementation("androidx.paging:paging-runtime-ktx:3.2.1")
-    
-    // Glide for image loading
-    implementation("com.github.bumptech.glide:glide:4.16.0")
     
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.9.0")
     
-    // SwipeRefreshLayout
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
-    // Material Components
-    implementation ("com.google.android.material:material:1.12.0")
-    // ExoPlayer for video playback
+    // Media3 (ExoPlayer & MediaSession)
     implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-ui:1.5.1")
-    implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
+
+    // Koin DI
+    val koinBom = platform(libs.koin.bom)
+    implementation(koinBom)
+    testImplementation(koinBom)
+    implementation(libs.koin.android)
 
     // Java desugaring (java.time for API < 26)
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
@@ -151,10 +139,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
 
-    // Jetpack Compose Runtime, Activity & Lifecycle
+    // Jetpack Compose Runtime & Activity
     implementation(libs.androidx.compose.runtime.livedata)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.compose)
 
     // Debug Tooling
     debugImplementation(libs.androidx.compose.ui.tooling)
@@ -162,6 +149,8 @@ dependencies {
 
     // Tests
     testImplementation(libs.junit)
+    testImplementation(libs.koin.test)
+    testImplementation(libs.koin.test.junit4)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
