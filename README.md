@@ -1,6 +1,7 @@
 # 🌟 Kitab al-Huda (كتاب الهدى)
 
 [![Download](https://img.shields.io/github/v/release/kitab-al-huda/kitab-al-huda?label=Download&color=C5A059)](https://github.com/kitab-al-huda/kitab-al-huda/releases/latest)
+![Version](https://img.shields.io/badge/version-2.0.0-00897B)
 
 **Kitab al-Huda** is a premium, modern Islamic Android application designed to provide seamless access to Quran recitations, daily Hadiths, and personal spiritual management. Built using cutting-edge Android development practices, it features a beautiful Material 3 design, a robust local persistence layer, and a highly innovative data-saving streaming architecture.
 
@@ -36,23 +37,24 @@ To bridge this digital divide and make sacred knowledge accessible to everyone, 
 ## ✨ Features
 
 * **📖 Holy Quran**: Complete list of the 114 Surahs with deep search, revelation type filters (Meccan/Medinan), and seamless recitation playback.
-* **🎧 Premium Audio Player**: Powered by **Jetpack Media3**, featuring a full-screen player, a persistent mini-player, background playback, and system media session integration.
+* **🎧 Premium Audio Player**: Powered by **Jetpack Media3**, featuring a full-screen player, a persistent mini-player, background playback, system media session integration, resilient zero-rated streaming with automatic CDN link self-healing, and explicit Arabic retry controls.
 * **💤 Sleep Timer**: Automatically stop audio playback after a set duration.
 * **🕌 Discover Dashboard**: Personalized home screen with dynamic Islamic greetings, daily Hadith of the day cards, and featured reciters.
 * **📚 My Library**: Fully featured personal playlists (create, edit, reorder, delete) and listening history persistent across app sessions.
-* **🌐 Multilingual Support**: Fully localized in **Arabic**, **French**, and **English** with native RTL layout support.
+* **🌐 Arabic RTL Interface**: Full Arabic interface with native RTL layout support, Android 15 Edge-to-Edge display, and customizable numeral styles (Arabic-Indic / Western).
 * **🔒 Obfuscated Security**: Cryptographically secured API endpoints and tokens using custom AES-256 multi-part decryption keys.
 
 ---
 
 ## 🛠️ Technology Stack
 
-* **Language**: [Kotlin](https://kotlinlang.org/) - 100% Type-safe & modern.
-* **UI & Architecture**: MVVM Architecture, Single Activity Pattern, Navigation Component, View Binding, and Material 3 Design System.
-* **Local Database**: [Room Persistence Library](https://developer.android.com/training/data-storage/room) - Offline caching, playlists, surahs metadata, and listening history with complex relations.
-* **Audio Engine**: [Jetpack Media3 (ExoPlayer & MediaSession)](https://developer.android.com/guide/topics/media/media3) - Premium, high-performance audio engine.
+* **Language**: [Kotlin 2.0.21](https://kotlinlang.org/) (Java 17) - 100% Type-safe & modern.
+* **UI & Architecture**: **Jetpack Compose & Material 3** (Android 15 Edge-to-Edge), MVVM Architecture, Single Activity Pattern, Navigation Component, and minimal ViewBinding shell.
+* **Dependency Injection**: [Koin 4.0.4](https://insert-koin.io/) - Lightweight Kotlin DI (`di/AppModule.kt`) with automated module graph verification.
+* **Local Database**: [Room 2.7.1 + KSP](https://developer.android.com/training/data-storage/room) (`2.0.21-1.0.28`) - Offline caching, playlists, surahs metadata, and listening history with exported schemas (`app/schemas/`).
+* **Audio Engine**: [Jetpack Media3 (ExoPlayer & MediaSession)](https://developer.android.com/guide/topics/media/media3) - High-performance audio engine with `ResolvingDataSource`, `CacheInvalidatingDataSource`, and custom error handling.
 * **Network & API**: [Retrofit 2](https://square.github.io/retrofit/) & [Gson](https://github.com/google/gson) - Type-safe HTTP client to query Facebook Graph API.
-* **Security & Cryptography**: Custom multi-part AES-256-CBC decryption combined with Kotlin Proguard/R8 obfuscation.
+* **Security & Cryptography**: Custom multi-part AES-256-CBC decryption combined with ProGuard/R8 obfuscation.
 
 ---
 
@@ -142,13 +144,12 @@ Kitab al-Huda/
 │       │   ├── Converters.kt
 │       │   ├── dao/                    # Data Access Objects
 │       │   └── entity/                 # Room entity classes
-│       ├── di/                         # Dependency Injection (ViewModelFactory)
+│       ├── di/                         # Koin 4.0.4 Dependency Injection (AppModule.kt)
 │       ├── network/                    # Retrofit API Services & response models
 │       ├── repository/                 # Repository Pattern (data abstraction)
 │       ├── service/                    # Jetpack Media3 AudioPlayerService
-│       ├── ui/                         # Fragments, ViewModels & Adapters (by feature)
-│       ├── util/                       # Utility helpers (ReciterPreferences)
-│       └── utils/                      # Cryptography & resource managers (CryptoUtils)
+│       ├── ui/                         # Jetpack Compose screens, Fragments & ViewModels (by feature)
+│       └── utils/                      # Cryptography, preferences & helpers (CryptoUtils, ReciterPreferences)
 ```
 
 ---

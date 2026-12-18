@@ -7,6 +7,32 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.0.0] — 2026-12-18
+
+### Added
+- **Jetpack Compose & Material 3 UI Migration**: Migrated the frontend to Jetpack Compose and Material 3 with full Android 15 Edge-to-Edge support (`524a04e`).
+- **Koin 4.0.4 Dependency Injection**: Introduced centralized Koin DI in `di/AppModule.kt` (21 bindings across Room DAOs, network clients, repositories, and ViewModels) with automated graph verification in `KoinModuleVerificationTest`.
+- **Zero-Rated Messenger Audio Resilience**: Added typed `AudioResolutionResult` outcomes, Facebook OAuth 190 / HTTP 401/403 token-expiry detection, transparent HTTP 403/410 CDN URL cache self-healing via `CacheInvalidatingDataSource`, custom `MessengerLoadErrorHandlingPolicy`, IPC-safe `DataSourceException` error codes, and the `COMMAND_RETRY_WITH_REFRESH` session command.
+- **Arabic Error Messages & Retry UI**: Added localized Arabic playback error messages and explicit «إعادة المحاولة» retry controls in `FullPlayerScreen` and `MiniPlayer`.
+- **Unit Test Coverage**: Added 25 new unit tests (`MessengerRepositoryTest`, `PlayerErrorMapperTest`, `KoinModuleVerificationTest`), bringing the suite to 71 unit tests total.
+
+### Changed
+- **Room Annotation Processing (kapt → KSP)**: Migrated Room `2.7.1` annotation processing from `kotlin-kapt` to KSP `2.0.21-1.0.28`, preserving `AppDatabase` v7 schema export (`7.json`).
+- **Koin DI Refactoring**: Refactored all 6 ViewModels, `AudioPlayerService`, `MainActivity`, and 9 Fragments/BottomSheets to inject dependencies via Koin.
+
+### Fixed
+- **Player Error State Retention**: Fixed `PlayerViewModel` `STATE_IDLE` transition wiping `PlayerUiState.Error`.
+- **Play/Retry After Error**: Fixed play/retry becoming a no-op after a playback error by invoking `prepare()` before `play()`.
+- **Preference Listener Leak**: Fixed `OnSharedPreferenceChangeListener` garbage-collection leak.
+- **Messenger Repository Safety**: Fixed `CancellationException` swallowing in coroutines and added validation rejecting non-`http(s)` URLs.
+- **Android 15 Insets**: Fixed status bar insets handling on Android 15.
+
+### Removed
+- **Unused Dependencies**: Removed `glide`, `swiperefreshlayout`, `paging-runtime-ktx`, `room-paging`, `media3-exoplayer-dash`, `media3-ui`, `work-runtime-ktx`, duplicate `material`, `lifecycle-runtime-compose`, and `kotlinx-coroutines-guava`.
+- **Dead Code & Legacy Resources**: Removed dead WorkManager boilerplate and obsolete ProGuard rules, 37 orphaned XML drawables, legacy XML UI code/layouts, and `ViewModelFactory`.
+
+---
+
 ## [1.0.1] — 2026-06-29
 
 ### Added
