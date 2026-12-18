@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
         PlaylistItemEntity::class,
         ListeningHistoryEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -44,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "kitab_alhuda_database" // Renamed database
                 )
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration() // Only for versions we don't have migrations for
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
@@ -80,6 +80,21 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE audios ADD COLUMN fbMessageId TEXT DEFAULT NULL")
                 // Add part number column for multi-part surahs
                 database.execSQL("ALTER TABLE audios ADD COLUMN partNumber INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        internal val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE reciteurs ADD COLUMN isZeroRated INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE reciteurs ADD COLUMN riwaya TEXT DEFAULT NULL")
+                database.execSQL("ALTER TABLE reciteurs ADD COLUMN serverUrl TEXT DEFAULT NULL")
+                database.execSQL("ALTER TABLE reciteurs ADD COLUMN manifestVersion INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("UPDATE reciteurs SET isZeroRated = 1, manifestVersion = 1 WHERE id IN (1, 6)")
+                database.execSQL("UPDATE reciteurs SET serverUrl = 'https://server7.mp3quran.net/basit/' WHERE id = 2")
+                database.execSQL("UPDATE reciteurs SET serverUrl = 'https://server7.mp3quran.net/shur/' WHERE id = 3")
+                database.execSQL("UPDATE reciteurs SET serverUrl = 'https://server11.mp3quran.net/sds/' WHERE id = 4")
+                database.execSQL("UPDATE reciteurs SET serverUrl = 'https://server12.mp3quran.net/maher/' WHERE id = 5")
+                database.execSQL("UPDATE reciteurs SET riwaya = 'حفص عن عاصم' WHERE id IN (1, 2, 3, 4, 5, 6) AND riwaya IS NULL")
             }
         }
     }

@@ -17,5 +17,17 @@ data class ReciteurEntity(
     val imageUrl: String,
 
     @SerializedName("description")
-    val description: String?
+    val description: String?,
+
+    @SerializedName("isZeroRated")
+    val isZeroRated: Boolean = false,
+
+    @SerializedName("riwaya")
+    val riwaya: String? = null,
+
+    @SerializedName("serverUrl")
+    val serverUrl: String? = null,
+
+    @SerializedName("manifestVersion")
+    val manifestVersion: Int = 0
 )

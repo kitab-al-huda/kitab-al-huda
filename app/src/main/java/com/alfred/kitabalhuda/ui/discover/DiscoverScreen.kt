@@ -279,7 +279,7 @@ private fun ReciterCard(
     reciter: ReciteurEntity,
     onClick: () -> Unit
 ) {
-    val isZeroRated = reciter.id == 1 || reciter.id == 6
+    val isZeroRated = reciter.isZeroRated
 
     Card(
         modifier = Modifier
@@ -308,7 +308,7 @@ private fun ReciterCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = reciter.nom.firstOrNull()?.toString() ?: "ق",
+                    text = reciter.nom.trim().firstOrNull()?.toString() ?: "ق",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Bold

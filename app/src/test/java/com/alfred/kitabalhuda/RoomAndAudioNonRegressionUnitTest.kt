@@ -1,5 +1,6 @@
 package com.alfred.kitabalhuda
 
+import com.alfred.kitabalhuda.database.AppDatabase
 import com.alfred.kitabalhuda.database.entity.AudioEntity
 import com.alfred.kitabalhuda.database.entity.HadithEntity
 import com.alfred.kitabalhuda.database.entity.ListeningHistoryEntity
@@ -94,6 +95,28 @@ class RoomAndAudioNonRegressionUnitTest {
         )
         assertEquals(1, reciter.id)
         assertEquals("مشاري بن راشد العفاسي", reciter.nom)
+        assertFalse(reciter.isZeroRated)
+        assertNull(reciter.riwaya)
+        assertNull(reciter.serverUrl)
+        assertEquals(0, reciter.manifestVersion)
+
+        val zeroRatedReciter = ReciteurEntity(
+            id = 6,
+            nom = "محمد صديق المنشاوي",
+            imageUrl = "",
+            description = null,
+            isZeroRated = true,
+            riwaya = "حفص عن عاصم",
+            serverUrl = null,
+            manifestVersion = 1
+        )
+        assertTrue(zeroRatedReciter.isZeroRated)
+        assertEquals("حفص عن عاصم", zeroRatedReciter.riwaya)
+        assertEquals(1, zeroRatedReciter.manifestVersion)
+
+        // Verify Room v7 -> v8 migration metadata
+        assertEquals(7, AppDatabase.MIGRATION_7_8.startVersion)
+        assertEquals(8, AppDatabase.MIGRATION_7_8.endVersion)
 
         val playlist = PlaylistEntity(
             id = 5,

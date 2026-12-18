@@ -26,4 +26,28 @@ interface AudioDao {
 
     @Query("SELECT * FROM audios WHERE reciteurId = :reciteurId AND sourateNumero = :sourateNumber ORDER BY partNumber ASC")
     suspend fun getAudioPartsForSurah(reciteurId: Int, sourateNumber: Int): List<AudioEntity>
+
+    @Query(
+        "SELECT * FROM audios " +
+            "WHERE reciteurId = :reciteurId AND sourateNumero = :sourateNumero AND partNumber = :partNumber " +
+            "LIMIT 1"
+    )
+    suspend fun getAudioByKey(reciteurId: Int, sourateNumero: Int, partNumber: Int): AudioEntity?
+
+    @Query(
+        "UPDATE audios " +
+            "SET urlWeb = :urlWeb, fbMessageId = :fbMessageId, duree = :duree " +
+            "WHERE reciteurId = :reciteurId AND sourateNumero = :sourateNumero AND partNumber = :partNumber"
+    )
+    suspend fun updateAudioByKey(
+        reciteurId: Int,
+        sourateNumero: Int,
+        partNumber: Int,
+        urlWeb: String,
+        fbMessageId: String?,
+        duree: Long
+    ): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAudio(audio: AudioEntity): Long
 }

@@ -16,7 +16,8 @@ class KoinModuleVerificationTest {
             extraTypes = listOf(
                 Context::class,
                 Application::class,
-                Function0::class
+                Function0::class,
+                String::class
             )
         )
     }

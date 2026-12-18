@@ -43,6 +43,7 @@
 -keep class * extends androidx.room.Relation { *; }
 -keep class * extends androidx.room.Query { *; }
 -keep class * extends androidx.room.Insert { *; }
+-keep class * extends androidx.room.Upsert { *; }
 -keep class * extends androidx.room.Update { *; }
 -keep class * extends androidx.room.Delete { *; }
 -keep class * extends androidx.room.Transaction { *; }

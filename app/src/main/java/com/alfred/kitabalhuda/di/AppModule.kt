@@ -4,9 +4,14 @@ import com.alfred.kitabalhuda.BuildConfig
 import com.alfred.kitabalhuda.database.AppDatabase
 import com.alfred.kitabalhuda.network.FacebookApiService
 import com.alfred.kitabalhuda.repository.AudioRepository
+import com.alfred.kitabalhuda.repository.CatalogHttpFetcher
+import com.alfred.kitabalhuda.repository.CatalogSyncRepository
+import com.alfred.kitabalhuda.repository.CatalogSyncStore
 import com.alfred.kitabalhuda.repository.MessengerRepository
+import com.alfred.kitabalhuda.repository.OkHttpCatalogFetcher
 import com.alfred.kitabalhuda.repository.PlaylistRepository
 import com.alfred.kitabalhuda.repository.ReciteurRepository
+import com.alfred.kitabalhuda.repository.SharedPreferencesCatalogSyncStore
 import com.alfred.kitabalhuda.repository.SourateRepository
 import com.alfred.kitabalhuda.ui.home.HomeViewModel
 import com.alfred.kitabalhuda.ui.library.HistoryViewModel
@@ -70,6 +75,16 @@ val appModule = module {
     singleOf(::ReciteurRepository)
     singleOf(::AudioRepository)
     singleOf(::PlaylistRepository)
+    single<CatalogSyncStore> { SharedPreferencesCatalogSyncStore(androidContext()) }
+    single<CatalogHttpFetcher> { OkHttpCatalogFetcher(get()) }
+    single {
+        CatalogSyncRepository(
+            reciteurDao = get(),
+            audioDao = get(),
+            syncStore = get(),
+            fetcher = get()
+        )
+    }
 
     // ViewModels
     viewModelOf(::HomeViewModel)

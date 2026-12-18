@@ -42,7 +42,11 @@ interface ListeningHistoryDao {
             reciteurs.id AS reciteur_id,
             reciteurs.nom AS reciteur_nom,
             reciteurs.imageUrl AS reciteur_imageUrl,
-            reciteurs.description AS reciteur_description
+            reciteurs.description AS reciteur_description,
+            reciteurs.isZeroRated AS reciteur_isZeroRated,
+            reciteurs.riwaya AS reciteur_riwaya,
+            reciteurs.serverUrl AS reciteur_serverUrl,
+            reciteurs.manifestVersion AS reciteur_manifestVersion
         FROM listening_history
         INNER JOIN audios ON listening_history.audioId = audios.id 
         INNER JOIN sourates ON audios.sourateNumero = sourates.numero

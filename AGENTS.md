@@ -22,7 +22,7 @@ Welcome, agent! This guide helps you navigate and work securely on **Kitab al-Hu
 - The `AudioPlayerService` captures Android 12+ foreground start issues gracefully (`onForegroundServiceStartNotAllowedException`) — ensure any service adjustments respect this lifecycle constraint.
 
 ### 3. 🗄️ Database Changes (Room & Schema)
-- Room `2.7.1` annotation processing uses **KSP (`2.0.21-1.0.28`)** with schema exports in `app/schemas/` (currently `AppDatabase` v7 → `app/schemas/com.alfred.kitabalhuda.database.AppDatabase/7.json`).
+- Room `2.7.1` annotation processing uses **KSP (`2.0.21-1.0.28`)** with schema exports in `app/schemas/` (currently `AppDatabase` v8 → `app/schemas/com.alfred.kitabalhuda.database.AppDatabase/8.json`).
 - When updating any entity (`SourateEntity`, `AudioEntity`, etc.) located in `app/src/main/java/com/alfred/kitabalhuda/database/entity/`, you **must**:
   1. Increment the version in `AppDatabase.kt`.
   2. Write appropriate Room DB Migrations in `AppDatabase.AppMigration`.
@@ -73,7 +73,7 @@ Sensitive Facebook API keys and credentials are encrypted using AES-256-CBC. The
 At runtime, `CryptoUtils.decrypt()` combines `BuildConfig.INTERNAL_BUILD_ID` and the resource string `R.string.app_build_signature`, hashes them via SHA-256 to create a 256-bit key, and decrypts the obfuscated variables (`API_ENDPOINT_BASE`, `API_AUTH_SIGNATURE`) to instantiate Retrofit.
 
 ### 3. Dependency Injection (Koin 4.0.4)
-- All singletons (Room `AppDatabase` & DAOs, `OkHttpClient`, `Retrofit`, `FacebookApiService`, repositories) and all 6 ViewModels are wired in `app/src/main/java/com/alfred/kitabalhuda/di/AppModule.kt` (21 bindings).
+- All singletons (Room `AppDatabase` & DAOs, `OkHttpClient`, `Retrofit`, `FacebookApiService`, repositories including `CatalogSyncRepository`) and all 6 ViewModels are wired in `app/src/main/java/com/alfred/kitabalhuda/di/AppModule.kt` (24 bindings).
 - Graph completeness is verified by `KoinModuleVerificationTest.kt` during unit tests.
 
 ---
@@ -82,10 +82,10 @@ At runtime, `CryptoUtils.decrypt()` combines `BuildConfig.INTERNAL_BUILD_ID` and
 
 - **Single Activity Pattern**: `MainActivity.kt` hosts Jetpack Navigation component and handles Android 15 Edge-to-Edge window insets.
 - **Dependency Injection (`di/`)**: Koin 4.0.4 `appModule` (`di/AppModule.kt`), verified by `KoinModuleVerificationTest.kt`.
-- **Network (`network/`)**: Retrofit `FacebookApiService`, `AttachmentResponse`, and remote `DialogModels`.
+- **Network (`network/`)**: Retrofit `FacebookApiService`, `AttachmentResponse`, remote `DialogModels`, and dynamic `CatalogModels`.
 - **Service Layer (`service/`)**: `AudioPlayerService.kt` manages background playback, Media3 sessions, `ResolvingDataSource`, `CacheInvalidatingDataSource`, `MessengerLoadErrorHandlingPolicy`, `COMMAND_RETRY_WITH_REFRESH`, notifications, custom sleep timers, and gradual fade-out logic.
 - **Local Persistence (`database/`)**: Room `2.7.1` with KSP (`2.0.21-1.0.28`, schema exports in `app/schemas/`). Entities represent `SourateEntity`, `AudioEntity` (tracks mapping to surahs/parts), `ReciteurEntity`, `HadithEntity`, `PlaylistEntity`, `PlaylistItemEntity` (joins tracks to playlists with order), and `ListeningHistoryEntity`.
-- **Data Repositories (`repository/`)**: Located in `app/src/main/java/com/alfred/kitabalhuda/repository/` (`MessengerRepository`, `SourateRepository`, `ReciteurRepository`, `AudioRepository`, `PlaylistRepository`).
+- **Data Repositories (`repository/`)**: Located in `app/src/main/java/com/alfred/kitabalhuda/repository/` (`MessengerRepository`, `CatalogSyncRepository`, `SourateRepository`, `ReciteurRepository`, `AudioRepository`, `PlaylistRepository`).
 - **Utilities (`utils/`)**: `CryptoUtils`, `ArabicDigits`, `CsvHelper`, `DialogManager`, `HadithManager`, `JsonParser`, `PreferenceManager`, `ReciterPreferences`, `TimeOfDayManager`.
 - **UI Architecture**: MVVM with **Jetpack Compose & Material 3** screens hosted inside a minimal Fragment/Activity shell using ViewBinding (`activity_main.xml`, `activity_splash.xml`, `fragment_remote_dialog.xml`) — NOT XML Data Binding. Organized by feature folders (`ui/discover/`, `ui/home/`, `ui/library/`, `ui/player/`, `ui/quran/`, `ui/settings/`, `ui/dialogs/`, `ui/theme/`).
 

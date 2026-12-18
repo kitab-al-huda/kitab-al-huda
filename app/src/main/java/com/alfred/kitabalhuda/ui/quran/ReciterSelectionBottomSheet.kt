@@ -39,11 +39,14 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.entity.ReciteurEntity
 import com.alfred.kitabalhuda.repository.ReciteurRepository
+import com.alfred.kitabalhuda.ui.theme.GoldContainer
+import com.alfred.kitabalhuda.ui.theme.GoldLight
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
 import com.alfred.kitabalhuda.ui.theme.TealAccent
@@ -174,7 +177,7 @@ private fun ReciterSelectionContent(
             ) {
                 items(reciters, key = { it.id }) { reciter ->
                     val isSelected = reciter.id == selectedReciterId
-                    val isZeroRated = reciter.id == 1 || reciter.id == 6
+                    val isZeroRated = reciter.isZeroRated
 
                     Card(
                         modifier = Modifier
@@ -212,6 +215,8 @@ private fun ReciterSelectionContent(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
 
@@ -245,14 +250,41 @@ private fun ReciterSelectionContent(
                                     }
                                 }
 
-                                if (!reciter.description.isNullOrEmpty()) {
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = reciter.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
+                                val riwayaText = reciter.riwaya?.trim()?.takeIf { it.isNotEmpty() }
+                                val descriptionText = reciter.description?.trim()?.takeIf { it.isNotEmpty() }
+                                if (riwayaText != null || descriptionText != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (riwayaText != null) {
+                                            Surface(
+                                                color = GoldContainer,
+                                                shape = RoundedCornerShape(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = riwayaText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = GoldLight,
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        if (descriptionText != null) {
+                                            Text(
+                                                text = descriptionText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
