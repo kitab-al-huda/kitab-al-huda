@@ -13,11 +13,15 @@ import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import com.alfred.kitabalhuda.databinding.ActivityMainBinding
+import com.alfred.kitabalhuda.ui.player.PlayerUiState
+import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private val playerViewModel: PlayerViewModel by viewModel()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -44,10 +48,8 @@ class MainActivity : AppCompatActivity() {
         navView.setupWithNavController(navController)
         
         // Initialize ViewModel to bind service
-        val viewModel = androidx.lifecycle.ViewModelProvider(this)[com.alfred.kitabalhuda.ui.player.PlayerViewModel::class.java]
-        
-        viewModel.playerUiState.observe(this) { state ->
-            binding.miniPlayerContainer.visibility = if (state !is com.alfred.kitabalhuda.ui.player.PlayerUiState.Idle) {
+        playerViewModel.playerUiState.observe(this) { state ->
+            binding.miniPlayerContainer.visibility = if (state !is PlayerUiState.Idle) {
                 android.view.View.VISIBLE
             } else {
                 android.view.View.GONE

@@ -1,20 +1,13 @@
 package com.alfred.kitabalhuda.repository
 
-import android.content.Context
 import android.util.Log
-import com.alfred.kitabalhuda.BuildConfig
 import com.alfred.kitabalhuda.network.FacebookApiService
 import com.alfred.kitabalhuda.network.GraphApiError
 import com.alfred.kitabalhuda.network.GraphApiErrorResponse
-import com.alfred.kitabalhuda.utils.CryptoUtils
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
-import okhttp3.OkHttpClient
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
 import java.net.SocketTimeoutException
-import java.util.concurrent.TimeUnit
 
 /**
  * Typed outcome of resolving a Messenger attachment ID into a temporary CDN URL.
@@ -44,41 +37,7 @@ class MessengerRepository(
         private const val TAG = "MessengerRepository"
         private const val CACHE_SIZE = 120 // ~114 surahs + multi-parts
         internal const val CACHE_TTL_MS = 45 * 60 * 1000L // 45 minutes (marge de sécurité vs 1h)
-        private const val NETWORK_TIMEOUT_SECONDS = 10L
         private const val FB_OAUTH_TOKEN_ERROR_CODE = 190
-
-        @Volatile
-        private var INSTANCE: MessengerRepository? = null
-
-        fun getInstance(context: Context): MessengerRepository {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: createDefault(context.applicationContext).also {
-                    INSTANCE = it
-                }
-            }
-        }
-
-        private fun createDefault(appContext: Context): MessengerRepository {
-            val baseUrl = CryptoUtils.decrypt(BuildConfig.API_ENDPOINT_BASE, appContext)
-            val accessToken = CryptoUtils.decrypt(BuildConfig.API_AUTH_SIGNATURE, appContext)
-
-            val okHttpClient = OkHttpClient.Builder()
-                .connectTimeout(NETWORK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .readTimeout(NETWORK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .build()
-
-            val retrofit = Retrofit.Builder()
-                .baseUrl(baseUrl)
-                .client(okHttpClient)
-                .addConverterFactory(GsonConverterFactory.create())
-                .build()
-
-            val service = retrofit.create(FacebookApiService::class.java)
-            return MessengerRepository(
-                apiService = service,
-                accessTokenProvider = { accessToken }
-            )
-        }
     }
 
     private val gson = Gson()

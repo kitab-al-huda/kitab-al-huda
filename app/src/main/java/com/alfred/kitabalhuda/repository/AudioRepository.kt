@@ -13,4 +13,12 @@ class AudioRepository(private val audioDao: AudioDao) {
     fun getAudiosByReciteur(reciteurId: Int): Flow<List<AudioEntity>> {
         return audioDao.getAudiosByReciteur(reciteurId)
     }
+
+    suspend fun getAudiosByReciteurDirect(reciteurId: Int): List<AudioEntity> {
+        return audioDao.getAudiosByReciteurDirect(reciteurId)
+    }
+
+    suspend fun getAudioPartsForSurah(reciteurId: Int, sourateNumber: Int): List<AudioEntity> {
+        return audioDao.getAudioPartsForSurah(reciteurId, sourateNumber)
+    }
 }

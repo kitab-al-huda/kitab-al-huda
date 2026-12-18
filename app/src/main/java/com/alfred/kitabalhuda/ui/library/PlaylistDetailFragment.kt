@@ -10,17 +10,17 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.ViewModelProvider
 import com.alfred.kitabalhuda.R
-import com.alfred.kitabalhuda.database.dao.PlaylistDao.PlaylistTrack
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class PlaylistDetailFragment : Fragment() {
 
-    private lateinit var viewModel: PlaylistDetailViewModel
-    private lateinit var playerViewModel: PlayerViewModel
+    private val viewModel: PlaylistDetailViewModel by viewModel()
+    private val playerViewModel: PlayerViewModel by activityViewModel()
 
     private var playlistId: Int = -1
     private var playlistName: String = ""
@@ -36,9 +36,6 @@ class PlaylistDetailFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        viewModel = ViewModelProvider(this)[PlaylistDetailViewModel::class.java]
-        playerViewModel = ViewModelProvider(requireActivity())[PlayerViewModel::class.java]
-
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {

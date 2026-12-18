@@ -9,21 +9,19 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.ViewModelProvider
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class MiniPlayerFragment : Fragment() {
 
     private var lastClickTime = 0L
-    private lateinit var viewModel: PlayerViewModel
+    private val viewModel: PlayerViewModel by activityViewModel()
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        viewModel = ViewModelProvider(requireActivity())[PlayerViewModel::class.java]
-
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {

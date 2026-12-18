@@ -11,14 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import com.alfred.kitabalhuda.KitabAlHudaApplication
 import com.alfred.kitabalhuda.R
-import com.alfred.kitabalhuda.database.dao.ListeningHistoryDao.HistoryItem
-import com.alfred.kitabalhuda.di.ViewModelFactory
-import com.alfred.kitabalhuda.repository.ReciteurRepository
 import com.alfred.kitabalhuda.ui.home.HomeViewModel
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
@@ -27,11 +22,13 @@ import com.alfred.kitabalhuda.utils.HadithManager
 import com.alfred.kitabalhuda.utils.ReciterPreferences
 import com.alfred.kitabalhuda.utils.TimeOfDayManager
 import kotlinx.coroutines.launch
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class DiscoverFragment : Fragment() {
 
-    private lateinit var homeViewModel: HomeViewModel
-    private lateinit var playerViewModel: PlayerViewModel
+    private val homeViewModel: HomeViewModel by viewModel()
+    private val playerViewModel: PlayerViewModel by activityViewModel()
 
     private var hadithTextState by mutableStateOf<String?>(null)
     private var hadithRefState by mutableStateOf<String?>(null)
@@ -41,14 +38,6 @@ class DiscoverFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        val app = requireActivity().application as KitabAlHudaApplication
-        val repository = ReciteurRepository(app.database.reciteurDao())
-        val factory = ViewModelFactory(this, repository)
-        homeViewModel = ViewModelProvider(this, factory)[HomeViewModel::class.java]
-        playerViewModel = ViewModelProvider(requireActivity())[PlayerViewModel::class.java]
-
-        val historyDao = app.database.listeningHistoryDao()
-
         // Fetch random Hadith asynchronously
         lifecycleScope.launch {
             val hadith = HadithManager.getRandomHadith(requireContext())
@@ -63,7 +52,7 @@ class DiscoverFragment : Fragment() {
             setContent {
                 KitabAlHudaTheme {
                     val reciters by homeViewModel.reciteurs.observeAsState(emptyList())
-                    val historyList by historyDao.getRecentHistory(1).observeAsState(emptyList())
+                    val historyList by homeViewModel.recentHistory.observeAsState(emptyList())
                     val playerUiState by playerViewModel.playerUiState.observeAsState(PlayerUiState.Idle)
 
                     val lastPlayedItem = historyList.firstOrNull()

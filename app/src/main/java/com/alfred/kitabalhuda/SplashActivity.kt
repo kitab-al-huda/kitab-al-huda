@@ -20,10 +20,7 @@ class SplashActivity : AppCompatActivity() {
         textStatus.text = getString(R.string.loading)
         progressBar.visibility = ProgressBar.VISIBLE
 
-        val app = application as KitabAlHudaApplication
         lifecycleScope.launch {
-            // Removed legacy sync call
-            // app.repository.synchronizeData()
             textStatus.text = getString(R.string.loading)
             kotlinx.coroutines.delay(1000) // Small delay for logo visibility
             

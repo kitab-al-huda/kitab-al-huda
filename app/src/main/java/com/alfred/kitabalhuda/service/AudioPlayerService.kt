@@ -39,6 +39,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.koin.android.ext.android.inject
 
 @SuppressLint("UnsafeOptInUsageError")
 @OptIn(UnstableApi::class)
@@ -46,7 +47,7 @@ class AudioPlayerService : MediaLibraryService() {
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaLibrarySession
-    private lateinit var messengerRepository: MessengerRepository
+    private val messengerRepository: MessengerRepository by inject()
 
     private val handler = Handler(Looper.getMainLooper())
     private var sleepTimerRunnable: Runnable? = null
@@ -102,7 +103,6 @@ class AudioPlayerService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        messengerRepository = MessengerRepository.getInstance(this)
 
         val defaultDataSourceFactory = DefaultDataSource.Factory(this)
         val resolvingDataSourceFactory = ResolvingDataSource.Factory(

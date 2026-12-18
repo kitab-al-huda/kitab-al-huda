@@ -91,9 +91,6 @@
 # Keep all UI-related classes (Activities, Fragments, ViewModels, Adapters)
 -keep class com.alfred.kitabalhuda.ui.** { *; }
 
-# Keep ViewModelFactory for proper ViewModel instantiation
--keep class com.alfred.kitabalhuda.di.ViewModelFactory { *; }
-
 # Keep all classes that extend Activity, Fragment, ViewModel, etc.
 -keep public class * extends android.app.Activity
 -keep public class * extends androidx.fragment.app.Fragment

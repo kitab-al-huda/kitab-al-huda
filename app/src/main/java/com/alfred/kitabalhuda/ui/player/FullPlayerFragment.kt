@@ -11,15 +11,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.ViewModelProvider
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
 import com.alfred.kitabalhuda.utils.toArabicIndic
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class FullPlayerFragment : BottomSheetDialogFragment() {
 
-    private lateinit var viewModel: PlayerViewModel
+    private val viewModel: PlayerViewModel by activityViewModel()
     private var isSleepTimerActiveState by mutableStateOf(false)
 
     override fun onCreateView(
@@ -27,8 +27,6 @@ class FullPlayerFragment : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        viewModel = ViewModelProvider(requireActivity())[PlayerViewModel::class.java]
-
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {

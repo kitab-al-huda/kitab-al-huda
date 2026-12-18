@@ -1,31 +1,33 @@
 package com.alfred.kitabalhuda
 
 import android.app.Application
-import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import com.alfred.kitabalhuda.database.AppDatabase
-import com.alfred.kitabalhuda.di.ViewModelFactory
+import com.alfred.kitabalhuda.di.appModule
+import com.alfred.kitabalhuda.utils.CsvHelper
+import com.alfred.kitabalhuda.utils.DigitHelper
 import com.alfred.kitabalhuda.utils.PreferenceManager
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import com.alfred.kitabalhuda.utils.CsvHelper
-import com.alfred.kitabalhuda.utils.DigitHelper
+import org.koin.android.ext.android.inject
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+import java.util.Locale
 
 class KitabAlHudaApplication : Application() {
 
-    // internal lateinit var viewModelFactory: ViewModelFactory
-    
-    // Base de données
-    val database by lazy {
-        AppDatabase.getDatabase(this)
-    }
+    private val database: AppDatabase by inject()
 
     override fun onCreate() {
         super.onCreate()
-        
+
+        startKoin {
+            androidContext(this@KitabAlHudaApplication)
+            modules(appModule)
+        }
+
         // Init digit style preference
         DigitHelper.useArabicIndic = PreferenceManager.isArabicIndicEnabled(this)
 
@@ -36,7 +38,7 @@ class KitabAlHudaApplication : Application() {
 
         // Populate Database with CSV if empty
         CoroutineScope(Dispatchers.IO).launch {
-             CsvHelper.populateDatabase(this@KitabAlHudaApplication, database)
+            CsvHelper.populateDatabase(this@KitabAlHudaApplication, database)
         }
     }
 }

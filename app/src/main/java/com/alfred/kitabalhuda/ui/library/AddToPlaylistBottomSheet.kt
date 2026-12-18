@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.entity.PlaylistEntity
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
@@ -48,10 +47,11 @@ import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
 import com.alfred.kitabalhuda.ui.theme.TealAccent
 import com.alfred.kitabalhuda.utils.toArabicIndic
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class AddToPlaylistBottomSheet : BottomSheetDialogFragment() {
 
-    private lateinit var viewModel: LibraryViewModel
+    private val viewModel: LibraryViewModel by activityViewModel()
     private var audioIds: List<Long> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,8 +64,6 @@ class AddToPlaylistBottomSheet : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        viewModel = ViewModelProvider(requireActivity())[LibraryViewModel::class.java]
-
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {

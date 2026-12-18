@@ -1,0 +1,88 @@
+package com.alfred.kitabalhuda.di
+
+import com.alfred.kitabalhuda.BuildConfig
+import com.alfred.kitabalhuda.database.AppDatabase
+import com.alfred.kitabalhuda.network.FacebookApiService
+import com.alfred.kitabalhuda.repository.AudioRepository
+import com.alfred.kitabalhuda.repository.MessengerRepository
+import com.alfred.kitabalhuda.repository.PlaylistRepository
+import com.alfred.kitabalhuda.repository.ReciteurRepository
+import com.alfred.kitabalhuda.repository.SourateRepository
+import com.alfred.kitabalhuda.ui.home.HomeViewModel
+import com.alfred.kitabalhuda.ui.library.HistoryViewModel
+import com.alfred.kitabalhuda.ui.library.LibraryViewModel
+import com.alfred.kitabalhuda.ui.library.PlaylistDetailViewModel
+import com.alfred.kitabalhuda.ui.player.PlayerViewModel
+import com.alfred.kitabalhuda.ui.quran.SourateViewModel
+import com.alfred.kitabalhuda.utils.CryptoUtils
+import okhttp3.OkHttpClient
+import org.koin.android.ext.koin.androidApplication
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModel
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
+
+private const val NETWORK_TIMEOUT_SECONDS = 10L
+
+val appModule = module {
+    // Database & DAOs
+    single { AppDatabase.getDatabase(androidContext()) }
+    single { get<AppDatabase>().reciteurDao() }
+    single { get<AppDatabase>().sourateDao() }
+    single { get<AppDatabase>().audioDao() }
+    single { get<AppDatabase>().hadithDao() }
+    single { get<AppDatabase>().playlistDao() }
+    single { get<AppDatabase>().listeningHistoryDao() }
+
+    // Network (AES-256-CBC decrypted credentials via CryptoUtils)
+    single {
+        OkHttpClient.Builder()
+            .connectTimeout(NETWORK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(NETWORK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
+    single {
+        val baseUrl = CryptoUtils.decrypt(BuildConfig.API_ENDPOINT_BASE, androidContext())
+        Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(get())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+    single<FacebookApiService> {
+        get<Retrofit>().create(FacebookApiService::class.java)
+    }
+
+    // Repositories
+    single {
+        val appContext = androidContext()
+        val accessToken = CryptoUtils.decrypt(BuildConfig.API_AUTH_SIGNATURE, appContext)
+        MessengerRepository(
+            apiService = get(),
+            accessTokenProvider = { accessToken }
+        )
+    }
+    singleOf(::SourateRepository)
+    singleOf(::ReciteurRepository)
+    singleOf(::AudioRepository)
+    singleOf(::PlaylistRepository)
+
+    // ViewModels
+    viewModelOf(::HomeViewModel)
+    viewModelOf(::SourateViewModel)
+    viewModelOf(::LibraryViewModel)
+    viewModelOf(::PlaylistDetailViewModel)
+    viewModelOf(::HistoryViewModel)
+    viewModel {
+        PlayerViewModel(
+            application = androidApplication(),
+            audioDao = get(),
+            sourateDao = get(),
+            historyDao = get()
+        )
+    }
+}

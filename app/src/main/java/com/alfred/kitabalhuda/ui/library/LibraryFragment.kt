@@ -11,27 +11,24 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.ViewModelProvider
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class LibraryFragment : Fragment() {
 
-    private lateinit var libraryViewModel: LibraryViewModel
-    private lateinit var historyViewModel: HistoryViewModel
-    private lateinit var playerViewModel: PlayerViewModel
+    private val libraryViewModel: LibraryViewModel by activityViewModel()
+    private val historyViewModel: HistoryViewModel by viewModel()
+    private val playerViewModel: PlayerViewModel by activityViewModel()
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        libraryViewModel = ViewModelProvider(requireActivity())[LibraryViewModel::class.java]
-        historyViewModel = ViewModelProvider(this)[HistoryViewModel::class.java]
-        playerViewModel = ViewModelProvider(requireActivity())[PlayerViewModel::class.java]
-
         setupFragmentResultListeners()
 
         return ComposeView(requireContext()).apply {

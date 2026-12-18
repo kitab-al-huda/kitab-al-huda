@@ -1,17 +1,20 @@
 package com.alfred.kitabalhuda.ui.quran
 
-import androidx.lifecycle.LiveData
+import androidx.lifecycle.MediatorLiveData
+import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.asLiveData
+import com.alfred.kitabalhuda.database.entity.AudioEntity
 import com.alfred.kitabalhuda.database.entity.SourateEntity
+import com.alfred.kitabalhuda.repository.AudioRepository
 import com.alfred.kitabalhuda.repository.SourateRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.MediatorLiveData
-import androidx.lifecycle.map
-import androidx.lifecycle.switchMap
-
-class SourateViewModel(private val repository: SourateRepository) : ViewModel() {
+class SourateViewModel(
+    private val repository: SourateRepository,
+    private val audioRepository: AudioRepository
+) : ViewModel() {
 
     private val allSourates = repository.getAllSourates().asLiveData()
     
@@ -23,6 +26,21 @@ class SourateViewModel(private val repository: SourateRepository) : ViewModel() 
         addSource(searchQuery) { value = filterList() }
         addSource(filterType) { value = filterList() }
     }
+
+    suspend fun hasAudioForSurah(reciterId: Int, sourateNumero: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            audioRepository.getAudioForSurahAndReciter(reciterId, sourateNumero) != null
+        }
+
+    suspend fun getAudioPartsForSurah(reciterId: Int, sourateNumero: Int): List<AudioEntity> =
+        withContext(Dispatchers.IO) {
+            audioRepository.getAudioPartsForSurah(reciterId, sourateNumero)
+        }
+
+    suspend fun getAvailableSurahNumbers(reciterId: Int): Set<Int> =
+        withContext(Dispatchers.IO) {
+            audioRepository.getAudiosByReciteurDirect(reciterId).map { it.sourateNumero }.toSet()
+        }
 
     private fun filterList(): List<SourateEntity> {
         val list = allSourates.value ?: return emptyList()

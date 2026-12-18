@@ -13,24 +13,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
-import com.alfred.kitabalhuda.KitabAlHudaApplication
 import com.alfred.kitabalhuda.R
-import com.alfred.kitabalhuda.di.ViewModelFactory
-import com.alfred.kitabalhuda.repository.SourateRepository
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
 import com.alfred.kitabalhuda.utils.ReciterPreferences
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class QuranFragment : Fragment() {
 
-    private lateinit var viewModel: SourateViewModel
-    private lateinit var playerViewModel: PlayerViewModel
+    private val viewModel: SourateViewModel by viewModel()
+    private val playerViewModel: PlayerViewModel by activityViewModel()
 
     private var availableSurahNumbersState by mutableStateOf<Set<Int>>(emptySet())
     private var selectedReciterNameState by mutableStateOf("")
@@ -40,13 +36,6 @@ class QuranFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        val application = requireActivity().application as KitabAlHudaApplication
-        val database = application.database
-        val repository = SourateRepository(database.sourateDao())
-        val factory = ViewModelFactory(this, repository)
-        viewModel = ViewModelProvider(this, factory)[SourateViewModel::class.java]
-        playerViewModel = ViewModelProvider(requireActivity())[PlayerViewModel::class.java]
-
         selectedReciterNameState = ReciterPreferences.getSelectedReciterName(requireContext())
         updateAvailableSurahs()
         setupFragmentResultListeners()
@@ -83,13 +72,9 @@ class QuranFragment : Fragment() {
                         currentPlayingSurahNumber = currentPlayingSurah,
                         isAudioPlaying = isAudioPlaying,
                         onSurahClick = { sourate ->
-                            val app = requireActivity().application as KitabAlHudaApplication
-                            val audioDao = app.database.audioDao()
                             lifecycleScope.launch {
                                 val selectedReciterId = ReciterPreferences.getSelectedReciterId(requireContext())
-                                val audioExists = withContext(Dispatchers.IO) {
-                                    audioDao.getAudioForSurahAndReciter(selectedReciterId, sourate.numero) != null
-                                }
+                                val audioExists = viewModel.hasAudioForSurah(selectedReciterId, sourate.numero)
                                 if (audioExists) {
                                     Toast.makeText(context, getString(R.string.playing_surah, sourate.nomArabe), Toast.LENGTH_SHORT).show()
                                     playerViewModel.playSurah(sourate.numero)
@@ -110,13 +95,9 @@ class QuranFragment : Fragment() {
                             }
                         },
                         onOptionsClick = { sourate ->
-                            val app = requireActivity().application as KitabAlHudaApplication
-                            val audioDao = app.database.audioDao()
                             lifecycleScope.launch {
                                 val selectedReciterId = ReciterPreferences.getSelectedReciterId(requireContext())
-                                val audioParts = withContext(Dispatchers.IO) {
-                                    audioDao.getAudioPartsForSurah(selectedReciterId, sourate.numero)
-                                }
+                                val audioParts = viewModel.getAudioPartsForSurah(selectedReciterId, sourate.numero)
                                 if (audioParts.isNotEmpty()) {
                                     val sheet = com.alfred.kitabalhuda.ui.library.AddToPlaylistBottomSheet
                                         .newInstance(audioParts.map { it.id })
@@ -142,13 +123,9 @@ class QuranFragment : Fragment() {
     }
 
     private fun updateAvailableSurahs() {
-        val app = requireActivity().application as KitabAlHudaApplication
-        val audioDao = app.database.audioDao()
         lifecycleScope.launch {
             val reciterId = ReciterPreferences.getSelectedReciterId(requireContext())
-            availableSurahNumbersState = withContext(Dispatchers.IO) {
-                audioDao.getAudiosByReciteurDirect(reciterId).map { it.sourateNumero }.toSet()
-            }
+            availableSurahNumbersState = viewModel.getAvailableSurahNumbers(reciterId)
         }
     }
 

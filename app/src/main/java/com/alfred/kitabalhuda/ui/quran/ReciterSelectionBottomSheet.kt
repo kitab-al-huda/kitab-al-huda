@@ -39,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.alfred.kitabalhuda.KitabAlHudaApplication
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.entity.ReciteurEntity
 import com.alfred.kitabalhuda.repository.ReciteurRepository
@@ -50,8 +49,11 @@ import com.alfred.kitabalhuda.ui.theme.TealContainer
 import com.alfred.kitabalhuda.ui.theme.TealDark
 import com.alfred.kitabalhuda.utils.ReciterPreferences
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import org.koin.android.ext.android.inject
 
 class ReciterSelectionBottomSheet : BottomSheetDialogFragment() {
+
+    private val repository: ReciteurRepository by inject()
 
     companion object {
         const val TAG = "ReciterSelectionBottomSheet"
@@ -86,9 +88,6 @@ class ReciterSelectionBottomSheet : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        val app = requireActivity().application as KitabAlHudaApplication
-        val repository = ReciteurRepository(app.database.reciteurDao())
-
         val requestKey = arguments?.getString(ARG_REQUEST_KEY) ?: "reciterSelectionRequest"
         val sourateNumero = arguments?.getInt(ARG_SOURATE_NUMERO) ?: -1
         val sourateNom = arguments?.getString(ARG_SOURATE_NOM)

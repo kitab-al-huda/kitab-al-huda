@@ -2,25 +2,26 @@ package com.alfred.kitabalhuda.ui.player
 
 import android.app.Application
 import android.content.ComponentName
-import android.util.Log
 import android.content.SharedPreferences
-import androidx.lifecycle.AndroidViewModel
+import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.preference.PreferenceManager as AndroidXPreferenceManager
 import com.alfred.kitabalhuda.R
-import com.alfred.kitabalhuda.KitabAlHudaApplication
+import com.alfred.kitabalhuda.database.dao.AudioDao
+import com.alfred.kitabalhuda.database.dao.ListeningHistoryDao
+import com.alfred.kitabalhuda.database.dao.SourateDao
 import com.alfred.kitabalhuda.database.entity.AudioEntity
-import com.alfred.kitabalhuda.repository.AudioRepository
 import com.alfred.kitabalhuda.service.AudioPlayerService
 import com.alfred.kitabalhuda.utils.PreferenceManager
 import com.alfred.kitabalhuda.utils.toArabicIndic
-import androidx.preference.PreferenceManager as AndroidXPreferenceManager
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +31,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class PlayerViewModel(application: Application) : AndroidViewModel(application) {
+class PlayerViewModel(
+    private val application: Application,
+    private val audioDao: AudioDao,
+    private val sourateDao: SourateDao,
+    private val historyDao: ListeningHistoryDao
+) : ViewModel() {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val _player = MutableLiveData<Player?>()
@@ -44,8 +50,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _playerProgress = MutableLiveData(PlayerProgress(0L, 0L))
     val playerProgress: LiveData<PlayerProgress> = _playerProgress
 
-    private val audioRepository: AudioRepository
-    private val historyDao: com.alfred.kitabalhuda.database.dao.ListeningHistoryDao
     private val sharedPrefs: SharedPreferences
     private val speedPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "playback_speed") {
@@ -58,10 +62,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var lastSurateNo: Int = -1
 
     init {
-        val database = (application as KitabAlHudaApplication).database
-        audioRepository = AudioRepository(database.audioDao())
-        historyDao = database.listeningHistoryDao()
-
         connectToController()
 
         // Apply playback speed changes on-the-fly (strong reference avoids WeakHashMap GC)
@@ -71,12 +71,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun connectToController() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
-        val app = getApplication<Application>()
         val sessionToken = SessionToken(
-            app,
-            ComponentName(app, AudioPlayerService::class.java)
+            application,
+            ComponentName(application, AudioPlayerService::class.java)
         )
-        val future = MediaController.Builder(app, sessionToken).buildAsync()
+        val future = MediaController.Builder(application, sessionToken).buildAsync()
         controllerFuture = future
         future.addListener({
             try {
@@ -88,7 +87,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } catch (e: Exception) {
                 _playerUiState.value = PlayerUiState.Error(
-                    message = app.getString(R.string.msg_connect_failed),
+                    message = application.getString(R.string.msg_connect_failed),
                     isRetryable = true
                 )
                 Log.e("PlayerViewModel", "Failed to connect to player service", e)
@@ -156,7 +155,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun buildErrorUiState(player: Player, error: PlaybackException): PlayerUiState.Error {
         val mapped = PlayerErrorMapper.map(error)
-        val message = getApplication<Application>().getString(mapped.messageResId)
+        val message = application.getString(mapped.messageResId)
         val fullTitle = player.mediaMetadata.title?.toString()
             ?: player.currentMediaItem?.mediaMetadata?.title?.toString()
             ?: ""
@@ -285,7 +284,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun applyPlaybackSpeed(player: Player) {
-        val speed = PreferenceManager.getPlaybackSpeed(getApplication())
+        val speed = PreferenceManager.getPlaybackSpeed(application)
         player.setPlaybackSpeed(speed)
     }
 
@@ -453,7 +452,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun buildTrackTitle(surahName: String?, partNumber: Int, totalParts: Int): String {
-        val name = surahName ?: getApplication<KitabAlHudaApplication>().getString(R.string.surah_fallback)
+        val name = surahName ?: application.getString(R.string.surah_fallback)
         return if (totalParts > 1) "$name — الجزء ${partNumber.toArabicIndic()}/${totalParts.toArabicIndic()}" else name
     }
 
@@ -507,13 +506,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = _player.value ?: return
 
         viewModelScope.launch {
-            val context = getApplication<Application>()
-            val reciteurId = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterId(context)
-            val reciterName = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterName(context)
-
-            val database = (context as KitabAlHudaApplication).database
-            val audioDao = database.audioDao()
-            val sourateDao = database.sourateDao()
+            val reciteurId = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterId(application)
+            val reciterName = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterName(application)
 
             val allSourates = withContext(Dispatchers.IO) { sourateDao.getAllSouratesDirect() }
             val allAudios = withContext(Dispatchers.IO) { audioDao.getAudiosByReciteurDirect(reciteurId) }
@@ -557,11 +551,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = _player.value ?: return
 
         viewModelScope.launch {
-            val context = getApplication<Application>()
-            val database = (context as KitabAlHudaApplication).database
-            val audioDao = database.audioDao()
-            val sourateDao = database.sourateDao()
-
             val allSourates = withContext(Dispatchers.IO) { sourateDao.getAllSouratesDirect() }
             val allAudios = withContext(Dispatchers.IO) { audioDao.getAudiosByReciteurDirect(reciterId) }
 
