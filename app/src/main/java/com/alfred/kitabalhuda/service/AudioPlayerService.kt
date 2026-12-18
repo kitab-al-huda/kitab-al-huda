@@ -1,28 +1,45 @@
 package com.alfred.kitabalhuda.service
 
 import android.annotation.SuppressLint
+import android.net.Uri
+import android.os.Bundle
+import android.os.CountDownTimer
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceException
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import androidx.media3.session.LibraryResult
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.alfred.kitabalhuda.R
+import com.alfred.kitabalhuda.repository.AudioResolutionResult
 import com.alfred.kitabalhuda.repository.MessengerRepository
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+
 @SuppressLint("UnsafeOptInUsageError")
 @OptIn(UnstableApi::class)
 class AudioPlayerService : MediaLibraryService() {
@@ -30,18 +47,57 @@ class AudioPlayerService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaLibrarySession
     private lateinit var messengerRepository: MessengerRepository
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val handler = Handler(Looper.getMainLooper())
     private var sleepTimerRunnable: Runnable? = null
-    private var fadeOutTimer: android.os.CountDownTimer? = null
+    private var fadeOutTimer: CountDownTimer? = null
 
     companion object {
         private const val TAG = "AudioPlayerService"
+        private const val RESOLUTION_TIMEOUT_MS = 10_000L
+        internal val EXPIRED_CDN_HTTP_CODES = setOf(403, 410)
+
         const val COMMAND_START_SLEEP_TIMER = "START_SLEEP_TIMER"
         const val COMMAND_STOP_SLEEP_TIMER = "STOP_SLEEP_TIMER"
+        const val COMMAND_RETRY_WITH_REFRESH = "RETRY_WITH_REFRESH"
         const val EXTRA_MINUTES = "EXTRA_MINUTES"
         const val MESSENGER_URI_SCHEME = "messenger://"
+
+        internal fun extractMessengerMessageId(uriString: String?): String? {
+            if (uriString == null || !uriString.startsWith(MESSENGER_URI_SCHEME)) return null
+            return uriString.removePrefix(MESSENGER_URI_SCHEME)
+                .removePrefix("/")
+                .trim()
+                .takeIf { it.isNotEmpty() }
+        }
+
+        internal fun toDataSourceException(result: AudioResolutionResult): DataSourceException {
+            return when (result) {
+                is AudioResolutionResult.NetworkError -> DataSourceException(
+                    "Network unavailable while resolving audio",
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                )
+                is AudioResolutionResult.Timeout -> DataSourceException(
+                    "Timed out while resolving audio",
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                )
+                is AudioResolutionResult.TokenExpired -> DataSourceException(
+                    "Audio authentication expired (http=${result.httpCode}, fb=${result.fbErrorCode})",
+                    PlaybackException.ERROR_CODE_AUTHENTICATION_EXPIRED
+                )
+                is AudioResolutionResult.AttachmentMissing -> DataSourceException(
+                    "Audio attachment missing or invalid",
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+                )
+                is AudioResolutionResult.ServerError -> DataSourceException(
+                    "Audio server error (http=${result.httpCode})",
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                )
+                is AudioResolutionResult.Success -> throw IllegalArgumentException(
+                    "Success result cannot be converted to DataSourceException"
+                )
+            }
+        }
     }
 
     override fun onCreate() {
@@ -54,29 +110,56 @@ class AudioPlayerService : MediaLibraryService() {
         ) { dataSpec ->
             val uri = dataSpec.uri
             if (uri.scheme == "messenger") {
-                val messageId = uri.host ?: uri.path?.removePrefix("/") ?: uri.toString().removePrefix(MESSENGER_URI_SCHEME)
-                val cdnUrl = runBlocking {
-    withTimeout(10_000L) {
-        withContext(Dispatchers.IO) {
-            messengerRepository.resolveAudioUrl(messageId)
-        }
-    }
-}
-                if (cdnUrl != null) {
-                    Log.d(TAG, "Lazy resolved messenger URI to CDN: ${cdnUrl.take(80)}...")
-                    dataSpec.buildUpon().setUri(android.net.Uri.parse(cdnUrl)).build()
-                } else {
-                    dataSpec
+                val messageId = extractMessengerMessageId(uri.toString())
+                    ?: throw DataSourceException(
+                        "Missing Messenger message ID",
+                        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+                    )
+
+                val resolutionResult = try {
+                    runBlocking {
+                        withTimeout(RESOLUTION_TIMEOUT_MS) {
+                            withContext(Dispatchers.IO) {
+                                messengerRepository.resolveAudio(messageId)
+                            }
+                        }
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    throw DataSourceException(
+                        "Timed out while resolving audio",
+                        e,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                    )
+                }
+
+                when (resolutionResult) {
+                    is AudioResolutionResult.Success -> {
+                        Log.d(TAG, "Lazy resolved messenger audio for messageId=$messageId")
+                        dataSpec.buildUpon().setUri(Uri.parse(resolutionResult.url)).build()
+                    }
+                    else -> throw toDataSourceException(resolutionResult)
                 }
             } else {
                 dataSpec
             }
         }
 
+        val cacheHealingDataSourceFactory = CacheInvalidatingDataSource.Factory(
+            delegateFactory = resolvingDataSourceFactory,
+            onExpiredCdnUrl = { messageId ->
+                Log.w(TAG, "Expired CDN URL detected (HTTP 403/410); invalidating cache for messageId=$messageId")
+                messengerRepository.invalidate(messageId)
+            }
+        )
+
+        val mediaSourceFactory = DefaultMediaSourceFactory(this)
+            .setDataSourceFactory(cacheHealingDataSourceFactory)
+            .setLoadErrorHandlingPolicy(MessengerLoadErrorHandlingPolicy())
+
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(resolvingDataSourceFactory))
+            .setMediaSourceFactory(mediaSourceFactory)
             .build()
-        
+
         mediaSession = MediaLibrarySession.Builder(this, player, LibrarySessionCallback()).build()
 
         // Handle the case where Android 12+ refuses to start the foreground service
@@ -85,9 +168,12 @@ class AudioPlayerService : MediaLibraryService() {
         // never appears, even though audio playback continues.
         setListener(object : MediaSessionService.Listener {
             override fun onForegroundServiceStartNotAllowedException() {
-                Log.w(TAG, "Foreground service start not allowed – notification may be delayed. " +
-                    "Audio playback will continue without the media notification until the " +
-                    "app returns to the foreground.")
+                Log.w(
+                    TAG,
+                    "Foreground service start not allowed – notification may be delayed. " +
+                        "Audio playback will continue without the media notification until the " +
+                        "app returns to the foreground."
+                )
             }
         })
     }
@@ -101,6 +187,17 @@ class AudioPlayerService : MediaLibraryService() {
         mediaSession.release()
         player.release()
         super.onDestroy()
+    }
+
+    private fun retryCurrentItemWithRefresh() {
+        val currentItem = player.currentMediaItem
+        val currentUri = currentItem?.localConfiguration?.uri?.toString()
+            ?: currentItem?.mediaId
+        extractMessengerMessageId(currentUri)?.let { messageId ->
+            messengerRepository.invalidate(messageId)
+        }
+        player.prepare()
+        player.play()
     }
 
     private fun startSleepTimer(minutes: Int) {
@@ -129,7 +226,7 @@ class AudioPlayerService : MediaLibraryService() {
         val stepDelay = fadeDuration / steps
 
         fadeOutTimer?.cancel()
-        val timer = object : android.os.CountDownTimer(fadeDuration, stepDelay) {
+        val timer = object : CountDownTimer(fadeDuration, stepDelay) {
             override fun onTick(millisUntilFinished: Long) {
                 try {
                     player.volume = startVolume * (millisUntilFinished.toFloat() / fadeDuration)
@@ -137,6 +234,7 @@ class AudioPlayerService : MediaLibraryService() {
                     Log.e(TAG, "Error during fadeOut tick", e)
                 }
             }
+
             override fun onFinish() {
                 try {
                     player.pause()
@@ -149,15 +247,16 @@ class AudioPlayerService : MediaLibraryService() {
         fadeOutTimer = timer
         timer.start()
     }
-    
+
     private inner class LibrarySessionCallback : MediaLibrarySession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo
         ): MediaSession.ConnectionResult {
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                .add(androidx.media3.session.SessionCommand(COMMAND_START_SLEEP_TIMER, android.os.Bundle.EMPTY))
-                .add(androidx.media3.session.SessionCommand(COMMAND_STOP_SLEEP_TIMER, android.os.Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_START_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_STOP_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_RETRY_WITH_REFRESH, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
@@ -172,11 +271,11 @@ class AudioPlayerService : MediaLibraryService() {
             val rootItem = MediaItem.Builder()
                 .setMediaId("ROOT_ID")
                 .setMediaMetadata(
-                    androidx.media3.common.MediaMetadata.Builder()
+                    MediaMetadata.Builder()
                         .setIsPlayable(false)
                         .setIsBrowsable(true)
-                        .setFolderType(androidx.media3.common.MediaMetadata.FOLDER_TYPE_MIXED)
-                        .setTitle(applicationContext.getString(com.alfred.kitabalhuda.R.string.app_name))
+                        .setFolderType(MediaMetadata.FOLDER_TYPE_MIXED)
+                        .setTitle(applicationContext.getString(R.string.app_name))
                         .build()
                 )
                 .build()
@@ -186,9 +285,9 @@ class AudioPlayerService : MediaLibraryService() {
         override fun onCustomCommand(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
-            customCommand: androidx.media3.session.SessionCommand,
-            args: android.os.Bundle
-        ): ListenableFuture<androidx.media3.session.SessionResult> {
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
                 COMMAND_START_SLEEP_TIMER -> {
                     val minutes = args.getInt(EXTRA_MINUTES, 0)
@@ -197,8 +296,11 @@ class AudioPlayerService : MediaLibraryService() {
                 COMMAND_STOP_SLEEP_TIMER -> {
                     cancelSleepTimer()
                 }
+                COMMAND_RETRY_WITH_REFRESH -> {
+                    retryCurrentItemWithRefresh()
+                }
             }
-            return Futures.immediateFuture(androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS))
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
         override fun onAddMediaItems(
@@ -211,13 +313,96 @@ class AudioPlayerService : MediaLibraryService() {
             val updatedMediaItems = mediaItems.map { item ->
                 val mediaId = item.mediaId
                 if (mediaId.startsWith(MESSENGER_URI_SCHEME)) {
-                    item.buildUpon().setUri(android.net.Uri.parse(mediaId)).build()
+                    item.buildUpon().setUri(Uri.parse(mediaId)).build()
                 } else {
                     item.buildUpon().setUri(mediaId).build()
                 }
             }.toMutableList()
-            
+
             return Futures.immediateFuture(updatedMediaItems)
         }
+    }
+}
+
+/**
+ * Custom [LoadErrorHandlingPolicy] that fails fast without retry storms on
+ * non-recoverable resolution errors (expired auth token or missing attachment),
+ * while allowing Media3's standard retry for transient I/O and expired CDN URLs.
+ */
+@UnstableApi
+internal class MessengerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy() {
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val exception = loadErrorInfo.exception
+        if (exception is DataSourceException &&
+            (exception.reason == PlaybackException.ERROR_CODE_AUTHENTICATION_EXPIRED ||
+                exception.reason == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)
+        ) {
+            return C.TIME_UNSET
+        }
+        return super.getRetryDelayMsFor(loadErrorInfo)
+    }
+}
+
+/**
+ * [DataSource] decorator around [ResolvingDataSource] that watches for expired
+ * Facebook CDN URLs (HTTP 403/410) and immediately evicts the stale cache entry
+ * so ExoPlayer's automatic retry transparently fetches a fresh CDN URL.
+ */
+@UnstableApi
+internal class CacheInvalidatingDataSource(
+    private val delegate: DataSource,
+    private val onExpiredCdnUrl: (String) -> Unit
+) : DataSource {
+
+    class Factory(
+        private val delegateFactory: DataSource.Factory,
+        private val onExpiredCdnUrl: (String) -> Unit
+    ) : DataSource.Factory {
+        override fun createDataSource(): DataSource {
+            return CacheInvalidatingDataSource(
+                delegate = delegateFactory.createDataSource(),
+                onExpiredCdnUrl = onExpiredCdnUrl
+            )
+        }
+    }
+
+    private var currentMessageId: String? = null
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        delegate.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        val messageId = AudioPlayerService.extractMessengerMessageId(dataSpec.uri.toString())
+        currentMessageId = messageId
+        return try {
+            delegate.open(dataSpec)
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            if (messageId != null && e.responseCode in AudioPlayerService.EXPIRED_CDN_HTTP_CODES) {
+                onExpiredCdnUrl(messageId)
+            }
+            throw e
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        return try {
+            delegate.read(buffer, offset, length)
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            val messageId = currentMessageId
+            if (messageId != null && e.responseCode in AudioPlayerService.EXPIRED_CDN_HTTP_CODES) {
+                onExpiredCdnUrl(messageId)
+            }
+            throw e
+        }
+    }
+
+    override fun getUri(): Uri? = delegate.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> = delegate.responseHeaders
+
+    override fun close() {
+        currentMessageId = null
+        delegate.close()
     }
 }

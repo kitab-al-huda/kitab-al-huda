@@ -146,6 +146,15 @@
     <!-- Settings -->
     <string name="privacy_policy">سياسة الخصوصية</string>
 
+    <!-- Audio Error & Retry Strings -->
+    <string name="retry">إعادة المحاولة</string>
+    <string name="error_audio_no_internet">تعذر الاتصال بالإنترنت. يرجى التحقق من الشبكة والمحاولة مرة أخرى.</string>
+    <string name="error_audio_timeout">انتهت مهلة الاتصال بالخادم. يرجى المحاولة مرة أخرى.</string>
+    <string name="error_audio_auth_expired">انتهت صلاحية جلسة البث مؤقتاً. يرجى تحديث التطبيق أو المحاولة لاحقاً.</string>
+    <string name="error_audio_not_found">الملف الصوتي غير متوفر حالياً لهذه التلاوة.</string>
+    <string name="error_audio_server">حدث خطأ في خادم الصوت. يرجى المحاولة مرة أخرى لاحقاً.</string>
+    <string name="error_audio_generic">تعذر تشغيل التلاوة. يرجى المحاولة مرة أخرى.</string>
+
     <!-- Internal App Configurations -->
     <string name="app_build_signature">K1tab@Huda#2026</string>
 </resources>

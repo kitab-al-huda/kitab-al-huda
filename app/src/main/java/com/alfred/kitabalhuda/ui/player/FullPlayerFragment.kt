@@ -73,6 +73,7 @@ class FullPlayerFragment : BottomSheetDialogFragment() {
                             sheet.show(parentFragmentManager, com.alfred.kitabalhuda.ui.quran.ReciterSelectionBottomSheet.TAG)
                         },
                         onCollapse = { dismiss() },
+                        onRetry = { viewModel.retry() },
                         isSleepTimerActive = isSleepTimerActiveState
                     )
                 }

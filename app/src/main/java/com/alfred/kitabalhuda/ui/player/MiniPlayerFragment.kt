@@ -32,6 +32,7 @@ class MiniPlayerFragment : Fragment() {
                     MiniPlayer(
                         uiState = uiState,
                         onTogglePlay = { viewModel.togglePlayPause() },
+                        onRetry = { viewModel.retry() },
                         onClick = {
                             val currentTime = System.currentTimeMillis()
                             if (currentTime - lastClickTime < 1000) return@MiniPlayer

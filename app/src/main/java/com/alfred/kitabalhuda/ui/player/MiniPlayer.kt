@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,18 +53,23 @@ fun MiniPlayer(
     uiState: PlayerUiState,
     onTogglePlay: () -> Unit,
     onClick: () -> Unit,
+    onRetry: () -> Unit = onTogglePlay,
     modifier: Modifier = Modifier
 ) {
     if (uiState is PlayerUiState.Idle) return
 
     val isPlaying = uiState is PlayerUiState.Playing
     val isLoading = uiState is PlayerUiState.Loading
+    val errorState = uiState as? PlayerUiState.Error
 
-    val (title, artist) = when (uiState) {
+    val (title, subtitle) = when (uiState) {
         is PlayerUiState.Playing -> uiState.fullTitle to uiState.artist
         is PlayerUiState.Paused -> uiState.fullTitle to uiState.artist
         is PlayerUiState.Loading -> stringResource(id = R.string.loading) to ""
-        is PlayerUiState.Error -> uiState.message to ""
+        is PlayerUiState.Error -> {
+            if (uiState.title.isNotBlank()) uiState.title to uiState.message
+            else uiState.message to ""
+        }
         is PlayerUiState.Idle -> stringResource(id = R.string.ready_to_play) to ""
     }
 
@@ -113,24 +120,25 @@ fun MiniPlayer(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Surah Title and Reciter
+            // Surah Title and Reciter / Error message
             Column(
                 modifier = Modifier.weight(1f)
             ) {
+                val isPrimaryError = errorState != null && errorState.title.isBlank()
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isPrimaryError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = if (isPrimaryError) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (artist.isNotEmpty()) {
+                if (subtitle.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = artist,
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = GoldPrimary,
+                        color = if (errorState != null) MaterialTheme.colorScheme.error else GoldPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -139,7 +147,7 @@ fun MiniPlayer(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Play/Pause button - Forced LTR for audio semantics
+            // Play/Pause or Retry button - Forced LTR for audio semantics
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(
                     modifier = Modifier.size(44.dp),
@@ -151,6 +159,30 @@ fun MiniPlayer(
                             color = TealAccent,
                             strokeWidth = 2.5.dp
                         )
+                    } else if (errorState != null) {
+                        if (errorState.isRetryable) {
+                            IconButton(
+                                onClick = onRetry,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.error)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = stringResource(id = R.string.retry),
+                                    tint = MaterialTheme.colorScheme.onError,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = errorState.message,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     } else {
                         IconButton(
                             onClick = onTogglePlay,

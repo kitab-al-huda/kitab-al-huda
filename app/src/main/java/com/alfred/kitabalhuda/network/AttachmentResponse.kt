@@ -47,3 +47,34 @@ data class VideoData(
     @SerializedName("url")
     val url: String?
 )
+
+/**
+ * Modèle GSON pour parser les erreurs retournées par l'API Facebook Graph.
+ * Exemple :
+ * {
+ *   "error": {
+ *     "message": "Error validating access token: Session has expired...",
+ *     "type": "OAuthException",
+ *     "code": 190,
+ *     "error_subcode": 463
+ *   }
+ * }
+ */
+data class GraphApiErrorResponse(
+    @SerializedName("error")
+    val error: GraphApiError?
+)
+
+data class GraphApiError(
+    @SerializedName("message")
+    val message: String?,
+
+    @SerializedName("type")
+    val type: String?,
+
+    @SerializedName("code")
+    val code: Int?,
+
+    @SerializedName("error_subcode")
+    val errorSubcode: Int?
+)

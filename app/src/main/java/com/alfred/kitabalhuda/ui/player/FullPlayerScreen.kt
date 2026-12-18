@@ -22,16 +22,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -87,17 +90,23 @@ fun FullPlayerScreen(
     onSleepTimerClick: () -> Unit,
     onChangeReciterClick: () -> Unit,
     onCollapse: () -> Unit,
+    onRetry: () -> Unit = onTogglePlay,
     isSleepTimerActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isPlaying = uiState is PlayerUiState.Playing
     val isLoading = uiState is PlayerUiState.Loading
+    val errorState = uiState as? PlayerUiState.Error
 
     val (title, artist, shuffleEnabled) = when (uiState) {
         is PlayerUiState.Playing -> Triple(uiState.title, uiState.artist, uiState.shuffleModeEnabled)
         is PlayerUiState.Paused -> Triple(uiState.title, uiState.artist, uiState.shuffleModeEnabled)
         is PlayerUiState.Loading -> Triple(stringResource(id = R.string.loading), "", false)
-        is PlayerUiState.Error -> Triple(uiState.message, "", false)
+        is PlayerUiState.Error -> Triple(
+            uiState.title.ifBlank { stringResource(id = R.string.ready_to_play) },
+            uiState.artist,
+            false
+        )
         is PlayerUiState.Idle -> Triple(stringResource(id = R.string.ready_to_play), "", false)
     }
 
@@ -200,14 +209,74 @@ fun FullPlayerScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
-                text = artist,
-                style = MaterialTheme.typography.titleMedium,
-                color = GoldPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (artist.isNotEmpty()) {
+                Text(
+                    text = artist,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = GoldPrimary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (errorState != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    tonalElevation = 2.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = errorState.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        if (errorState.isRetryable) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            FilledTonalButton(
+                                onClick = onRetry,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(id = R.string.retry),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(28.dp))
 
@@ -296,13 +365,14 @@ fun FullPlayerScreen(
                         )
                     }
 
-                    // Main Play/Pause Button
+                    // Main Play/Pause or Retry Button
+                    val showRetryAction = errorState != null && errorState.isRetryable
                     Box(
                         modifier = Modifier
                             .size(72.dp)
                             .shadow(8.dp, CircleShape)
                             .clip(CircleShape)
-                            .background(TealAccent),
+                            .background(if (showRetryAction) MaterialTheme.colorScheme.error else TealAccent),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isLoading) {
@@ -311,6 +381,18 @@ fun FullPlayerScreen(
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 strokeWidth = 3.dp
                             )
+                        } else if (showRetryAction) {
+                            IconButton(
+                                onClick = onRetry,
+                                modifier = Modifier.size(72.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = stringResource(id = R.string.retry),
+                                    tint = MaterialTheme.colorScheme.onError,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
                         } else {
                             IconButton(
                                 onClick = onTogglePlay,

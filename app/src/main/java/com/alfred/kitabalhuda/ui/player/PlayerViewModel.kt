@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
-    private var controllerFuture: ListenableFuture<MediaController>
+    private var controllerFuture: ListenableFuture<MediaController>? = null
     private val _player = MutableLiveData<Player?>()
 
     private val _playbackMode = MutableLiveData(PlaybackMode.SEQUENTIAL)
@@ -46,6 +46,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val audioRepository: AudioRepository
     private val historyDao: com.alfred.kitabalhuda.database.dao.ListeningHistoryDao
+    private val sharedPrefs: SharedPreferences
+    private val speedPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "playback_speed") {
+            _player.value?.let { applyPlaybackSpeed(it) }
+        }
+    }
 
     private var positionUpdateJob: Job? = null
 
@@ -56,14 +62,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         audioRepository = AudioRepository(database.audioDao())
         historyDao = database.listeningHistoryDao()
 
+        connectToController()
+
+        // Apply playback speed changes on-the-fly (strong reference avoids WeakHashMap GC)
+        sharedPrefs = AndroidXPreferenceManager.getDefaultSharedPreferences(application)
+        sharedPrefs.registerOnSharedPreferenceChangeListener(speedPreferenceListener)
+    }
+
+    private fun connectToController() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        val app = getApplication<Application>()
         val sessionToken = SessionToken(
-            application,
-            ComponentName(application, AudioPlayerService::class.java)
+            app,
+            ComponentName(app, AudioPlayerService::class.java)
         )
-        controllerFuture = MediaController.Builder(application, sessionToken).buildAsync()
-        controllerFuture.addListener({
+        val future = MediaController.Builder(app, sessionToken).buildAsync()
+        controllerFuture = future
+        future.addListener({
             try {
-                val controller = controllerFuture.get()
+                val controller = future.get()
                 _player.value = controller
                 if (controller != null) {
                     attachPlayerListener(controller)
@@ -71,19 +88,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } catch (e: Exception) {
                 _playerUiState.value = PlayerUiState.Error(
-                    e.localizedMessage ?: application.getString(R.string.msg_connect_failed)
+                    message = app.getString(R.string.msg_connect_failed),
+                    isRetryable = true
                 )
                 Log.e("PlayerViewModel", "Failed to connect to player service", e)
             }
         }, MoreExecutors.directExecutor())
-
-        // Apply playback speed changes on-the-fly
-        val prefs = AndroidXPreferenceManager.getDefaultSharedPreferences(application)
-        prefs.registerOnSharedPreferenceChangeListener { _, key ->
-            if (key == "playback_speed") {
-                _player.value?.let { applyPlaybackSpeed(it) }
-            }
-        }
     }
 
     // ── Player listener ──────────────────────────────────────────────────
@@ -118,9 +128,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                _playerUiState.value = PlayerUiState.Error(
-                    error.localizedMessage ?: "Playback error"
-                )
+                stopPositionUpdates()
+                _playerUiState.value = buildErrorUiState(player, error)
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -128,7 +137,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             override fun onPlayerErrorChanged(error: PlaybackException?) {
-                if (error == null) {
+                if (error != null) {
+                    stopPositionUpdates()
+                    _playerUiState.value = buildErrorUiState(player, error)
+                } else {
                     updatePlayerUiState(player)
                     updatePlayerProgress(player)
                 }
@@ -142,7 +154,34 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ── State updates ────────────────────────────────────────────────────
 
+    private fun buildErrorUiState(player: Player, error: PlaybackException): PlayerUiState.Error {
+        val mapped = PlayerErrorMapper.map(error)
+        val message = getApplication<Application>().getString(mapped.messageResId)
+        val fullTitle = player.mediaMetadata.title?.toString()
+            ?: player.currentMediaItem?.mediaMetadata?.title?.toString()
+            ?: ""
+        val artist = player.mediaMetadata.artist?.toString()
+            ?: player.currentMediaItem?.mediaMetadata?.artist?.toString()
+            ?: ""
+        val extras = player.currentMediaItem?.mediaMetadata?.extras
+        val totalParts = extras?.getInt("totalParts", 1) ?: 1
+        val title = if (totalParts > 1) fullTitle.substringBefore(" — ") else fullTitle
+        return PlayerUiState.Error(
+            message = message,
+            title = title,
+            artist = artist,
+            isRetryable = mapped.isRetryable
+        )
+    }
+
     private fun updatePlayerUiState(player: Player) {
+        // Check playerError BEFORE playbackState: Media3 transitions to STATE_IDLE
+        // immediately after a fatal error, which would otherwise overwrite Error with Idle.
+        player.playerError?.let { error ->
+            _playerUiState.value = buildErrorUiState(player, error)
+            return
+        }
+
         _playerUiState.value = when (player.playbackState) {
             Player.STATE_BUFFERING -> PlayerUiState.Loading
             Player.STATE_READY -> {
@@ -253,16 +292,53 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // ── Playback control ─────────────────────────────────────────────────
 
     fun play() {
-        (_player.value as? MediaController)?.play()
+        val player = _player.value
+        if (player == null || _playerUiState.value is PlayerUiState.Error || player.playerError != null) {
+            retry()
+            return
+        }
+        (player as? MediaController)?.play()
     }
 
     fun pause() {
         (_player.value as? MediaController)?.pause()
     }
 
+    fun retry() {
+        val player = _player.value
+        if (player == null) {
+            _playerUiState.value = PlayerUiState.Loading
+            connectToController()
+            return
+        }
+        _playerUiState.value = PlayerUiState.Loading
+        val controller = player as? MediaController
+        if (controller != null && controller.isConnected) {
+            val command = androidx.media3.session.SessionCommand(
+                AudioPlayerService.COMMAND_RETRY_WITH_REFRESH,
+                android.os.Bundle.EMPTY
+            )
+            controller.sendCustomCommand(command, android.os.Bundle.EMPTY)
+        } else {
+            player.prepare()
+            player.play()
+        }
+    }
+
     fun togglePlayPause() {
-        val player = _player.value ?: return
-        if (player.isPlaying) player.pause() else player.play()
+        val player = _player.value
+        if (player == null || _playerUiState.value is PlayerUiState.Error || player.playerError != null) {
+            retry()
+            return
+        }
+        if (player.isPlaying) {
+            player.pause()
+        } else {
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.play()
+        }
     }
 
     fun seekToNext() {
@@ -275,8 +351,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun seekToNextSurah() {
         val player = _player.value ?: return
+        val wasInErrorOrIdle = player.playerError != null || player.playbackState == Player.STATE_IDLE
         val currentSurateNo = getCurrentExtras(player)?.getInt("sourateNumero", -1) ?: -1
-        if (currentSurateNo < 0) { player.seekToNextMediaItem(); return }
+        if (currentSurateNo < 0) {
+            player.seekToNextMediaItem()
+            if (wasInErrorOrIdle) {
+                player.prepare()
+                player.play()
+            }
+            return
+        }
 
         var idx = player.currentMediaItemIndex + 1
         while (idx < player.mediaItemCount) {
@@ -284,6 +368,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 ?.getInt("sourateNumero", -1)
             if (surateNo != currentSurateNo) {
                 player.seekTo(idx, 0)
+                if (wasInErrorOrIdle) {
+                    player.prepare()
+                    player.play()
+                }
                 return
             }
             idx++
@@ -292,8 +380,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun seekToPrevSurah() {
         val player = _player.value ?: return
+        val wasInErrorOrIdle = player.playerError != null || player.playbackState == Player.STATE_IDLE
         val currentSurateNo = getCurrentExtras(player)?.getInt("sourateNumero", -1) ?: -1
-        if (currentSurateNo < 0) { player.seekToPreviousMediaItem(); return }
+        if (currentSurateNo < 0) {
+            player.seekToPreviousMediaItem()
+            if (wasInErrorOrIdle) {
+                player.prepare()
+                player.play()
+            }
+            return
+        }
 
         var idx = player.currentMediaItemIndex - 1
         while (idx >= 0) {
@@ -305,6 +401,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         if (idx < 0) {
             player.seekTo(0, 0)
+            if (wasInErrorOrIdle) {
+                player.prepare()
+                player.play()
+            }
             return
         }
 
@@ -316,6 +416,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             idx--
         }
         player.seekTo(idx, 0)
+        if (wasInErrorOrIdle) {
+            player.prepare()
+            player.play()
+        }
     }
 
     fun setShuffleMode(enabled: Boolean) {
@@ -577,7 +681,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        sharedPrefs.unregisterOnSharedPreferenceChangeListener(speedPreferenceListener)
         stopPositionUpdates()
-        MediaController.releaseFuture(controllerFuture)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
     }
 }
