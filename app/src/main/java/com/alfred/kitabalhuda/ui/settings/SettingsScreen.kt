@@ -21,10 +21,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,7 +66,9 @@ import com.alfred.kitabalhuda.utils.PreferenceManager
 fun SettingsScreen(
     onBackClick: () -> Unit,
     onNavigateToAbout: () -> Unit,
-    onNavigateToPrivacy: () -> Unit
+    onNavigateToPrivacy: () -> Unit,
+    isSyncingCatalog: Boolean = false,
+    onSyncCatalogClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -150,6 +154,21 @@ fun SettingsScreen(
                         title = stringResource(id = R.string.playback_speed),
                         subtitle = speedLabel,
                         onClick = { showSpeedDialog = true }
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+
+                    SettingsRow(
+                        icon = Icons.Default.Refresh,
+                        title = stringResource(id = R.string.refresh_reciters),
+                        subtitle = stringResource(
+                            id = if (isSyncingCatalog) R.string.catalog_sync_started else R.string.refresh_reciters_subtitle
+                        ),
+                        isLoading = isSyncingCatalog,
+                        onClick = onSyncCatalogClick
                     )
                 }
             }
@@ -344,12 +363,13 @@ private fun SettingsRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    isLoading: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = !isLoading, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -379,11 +399,19 @@ private fun SettingsRow(
                 )
             }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = TextSecondary,
-            modifier = Modifier.size(20.dp)
-        )
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = TealAccent
+            )
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }

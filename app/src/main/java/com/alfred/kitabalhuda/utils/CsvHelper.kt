@@ -3,6 +3,8 @@ package com.alfred.kitabalhuda.utils
 import android.content.Context
 import android.util.Log
 import com.alfred.kitabalhuda.database.AppDatabase
+import com.alfred.kitabalhuda.database.dao.AudioDao
+import com.alfred.kitabalhuda.database.dao.ReciteurDao
 import com.alfred.kitabalhuda.database.entity.AudioEntity
 import com.alfred.kitabalhuda.database.entity.ReciteurEntity
 import com.alfred.kitabalhuda.database.entity.SourateEntity
@@ -22,13 +24,21 @@ object CsvHelper {
     suspend fun populateDatabase(context: Context, database: AppDatabase) {
         withContext(Dispatchers.IO) {
             try {
-                // Check if already populated to prevent duplicate seeding on restart
+                val bundledReciters = loadReciteurs(context)
+
+                // If already populated, non-destructively sync any newer bundled zero-rated reciters
+                // (e.g., after an offline APK update adding a new zero-rated reciter or newer manifest)
                 if (database.sourateDao().getAllSouratesDirect().isNotEmpty()) {
+                    syncBundledZeroRatedReciters(
+                        reciteurDao = database.reciteurDao(),
+                        audioDao = database.audioDao(),
+                        bundledReciters = bundledReciters.map { it.entity },
+                        loadZeroRatedAudios = { loadAllBundledZeroRatedAudios(context) }
+                    )
                     return@withContext
                 }
 
                 // Load Reciteurs (bundled offline metadata)
-                val bundledReciters = loadReciteurs(context)
                 database.reciteurDao().insertAll(bundledReciters.map { it.entity })
 
                 // Load Sourates (114 surahs)
@@ -42,22 +52,88 @@ object CsvHelper {
                 }
 
                 // Load all bundled Zero-Rated Audios (Messenger BDD — 100% offline first launch)
-                val zeroRatedFiles = context.assets.list("csv/zero_rated")
-                    ?.filter { it.endsWith(".csv") }
-                    ?.sorted()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?: listOf("audios_afasy.csv", "audios_maher.csv", "audios_minshawi.csv")
-                for (fileName in zeroRatedFiles) {
-                    val zeroRatedAudios = loadZeroRatedAudios(context, "csv/zero_rated/$fileName")
-                    if (zeroRatedAudios.isNotEmpty()) {
-                        database.audioDao().insertAll(zeroRatedAudios)
-                    }
+                val zeroRatedAudios = loadAllBundledZeroRatedAudios(context)
+                if (zeroRatedAudios.isNotEmpty()) {
+                    database.audioDao().insertAll(zeroRatedAudios)
                 }
 
             } catch (e: Exception) {
                 Log.e("CsvHelper", "Failed to populate database", e)
             }
         }
+    }
+
+    private fun loadAllBundledZeroRatedAudios(context: Context): List<AudioEntity> {
+        val zeroRatedFiles = context.assets.list("csv/zero_rated")
+            ?.filter { it.endsWith(".csv") }
+            ?.sorted()
+            ?.takeIf { it.isNotEmpty() }
+            ?: listOf("audios_afasy.csv", "audios_maher.csv", "audios_minshawi.csv")
+        val allAudios = mutableListOf<AudioEntity>()
+        for (fileName in zeroRatedFiles) {
+            allAudios.addAll(loadZeroRatedAudios(context, "csv/zero_rated/$fileName"))
+        }
+        return allAudios
+    }
+
+    /**
+     * Non-destructively upgrades bundled zero-rated reciters on existing installations
+     * (e.g., offline APK update) when a reciter is missing, newly promoted to zero-rated,
+     * or has a newer bundled manifestVersion. Never downgrades a newer OTA manifest and
+     * updates audio rows in-place to preserve playlist/history foreign keys.
+     */
+    internal suspend fun syncBundledZeroRatedReciters(
+        reciteurDao: ReciteurDao,
+        audioDao: AudioDao,
+        bundledReciters: List<ReciteurEntity>,
+        loadZeroRatedAudios: () -> List<AudioEntity>
+    ): Int {
+        val zeroRatedToUpgrade = bundledReciters.filter { bundled ->
+            if (!bundled.isZeroRated) return@filter false
+            val existing = reciteurDao.getReciteurById(bundled.id)
+            existing == null || !existing.isZeroRated || existing.manifestVersion < bundled.manifestVersion
+        }
+        if (zeroRatedToUpgrade.isEmpty()) return 0
+
+        val audiosByReciter = loadZeroRatedAudios().groupBy { it.reciteurId }
+        var upgradedCount = 0
+
+        for (bundled in zeroRatedToUpgrade) {
+            val tracks = audiosByReciter[bundled.id].orEmpty()
+            if (tracks.isEmpty()) continue
+
+            reciteurDao.upsert(bundled)
+
+            val maxPartBySurah = mutableMapOf<Int, Int>()
+            for (track in tracks) {
+                val existingAudio = audioDao.getAudioByKey(
+                    reciteurId = track.reciteurId,
+                    sourateNumero = track.sourateNumero,
+                    partNumber = track.partNumber
+                )
+                if (existingAudio != null) {
+                    audioDao.updateAudioByKey(
+                        reciteurId = track.reciteurId,
+                        sourateNumero = track.sourateNumero,
+                        partNumber = track.partNumber,
+                        urlWeb = track.urlWeb,
+                        fbMessageId = track.fbMessageId,
+                        duree = track.duree
+                    )
+                } else {
+                    audioDao.insertAudio(track)
+                }
+                val currentMax = maxPartBySurah[track.sourateNumero] ?: 0
+                if (track.partNumber > currentMax) {
+                    maxPartBySurah[track.sourateNumero] = track.partNumber
+                }
+            }
+            for ((surahNo, maxPart) in maxPartBySurah) {
+                audioDao.deleteStalePartsForSurah(bundled.id, surahNo, maxPart)
+            }
+            upgradedCount++
+        }
+        return upgradedCount
     }
 
     private fun loadReciteurs(context: Context): List<BundledReciter> {

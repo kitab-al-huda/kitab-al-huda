@@ -78,6 +78,12 @@
 
     <!-- Reciter Selection -->
     <string name="choose_reciter">اختر القارئ</string>
+    <string name="search_reciter_hint">ابحث عن قارئ أو رواية...</string>
+    <string name="no_reciters_found">لا يوجد قارئ مطابق للبحث</string>
+    <string name="reset_filters">إعادة ضبط التصفية</string>
+    <string name="clear_search">مسح البحث</string>
+    <string name="refresh_reciters">تحديث قائمة القراء</string>
+    <string name="refresh_reciters_subtitle">مزامنة القراء والروايات الجديدة</string>
 
     <!-- Playback Modes -->
     <string name="playback_mode_title">وضع التشغيل</string>
