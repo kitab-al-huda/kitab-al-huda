@@ -15,13 +15,16 @@ import androidx.navigation.ui.setupWithNavController
 import com.alfred.kitabalhuda.databinding.ActivityMainBinding
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
+import com.alfred.kitabalhuda.utils.DialogManager
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val playerViewModel: PlayerViewModel by viewModel()
+    private val dialogManager: DialogManager by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -83,7 +86,7 @@ class MainActivity : AppCompatActivity() {
         
         // Afficher les dialogs distants si nécessaire
         lifecycleScope.launch {
-            com.alfred.kitabalhuda.utils.DialogManager.showIfNeeded(this@MainActivity)
+            dialogManager.showIfNeeded(this@MainActivity)
         }
     }
 }

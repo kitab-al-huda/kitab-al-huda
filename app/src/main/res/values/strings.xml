@@ -154,6 +154,14 @@
     <string name="error_audio_server">حدث خطأ في خادم الصوت. يرجى المحاولة مرة أخرى لاحقاً.</string>
     <string name="error_audio_generic">تعذر تشغيل التلاوة. يرجى المحاولة مرة أخرى.</string>
 
+    <!-- Remote Announcements Actions -->
+    <string name="share_app_text">استمع إلى القرآن الكريم عبر تطبيق كتاب الهدى مجاناً وبدون استهلاك الرصيد:\nhttps://kitab-al-huda.github.io</string>
+    <string name="share_app_chooser_title">مشاركة تطبيق كتاب الهدى</string>
+    <string name="catalog_sync_started">جارٍ تحديث قائمة القراء…</string>
+    <string name="catalog_sync_success">تم تحديث قائمة القراء بنجاح</string>
+    <string name="catalog_sync_up_to_date">قائمة القراء محدّثة بالفعل</string>
+    <string name="catalog_sync_failed">تعذر تحديث قائمة القراء. يرجى المحاولة لاحقاً</string>
+
     <!-- Internal App Configurations -->
     <string name="app_build_signature">K1tab@Huda#2026</string>
 </resources>

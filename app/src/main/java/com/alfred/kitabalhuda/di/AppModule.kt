@@ -20,6 +20,7 @@ import com.alfred.kitabalhuda.ui.library.PlaylistDetailViewModel
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.quran.SourateViewModel
 import com.alfred.kitabalhuda.utils.CryptoUtils
+import com.alfred.kitabalhuda.utils.DialogManager
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
@@ -85,6 +86,9 @@ val appModule = module {
             fetcher = get()
         )
     }
+
+    // Managers
+    single { DialogManager(httpClient = get()) }
 
     // ViewModels
     viewModelOf(::HomeViewModel)
