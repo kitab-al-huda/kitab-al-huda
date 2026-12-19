@@ -932,7 +932,7 @@ class CatalogSyncRepositoryTest {
             val minshawiRaw = minshawiFile.readText(Charsets.UTF_8)
 
             val catalog = gson.fromJson(catalogRaw, CatalogResponse::class.java)
-            assertEquals(1, catalog.catalogVersion)
+            assertEquals(2, catalog.catalogVersion)
             assertEquals(14, catalog.reciters.size)
 
             val zeroRatedReciters = catalog.reciters.filter { it.isZeroRated }
@@ -942,7 +942,8 @@ class CatalogSyncRepositoryTest {
 
             for (dto in zeroRatedReciters) {
                 assertTrue("Valid zeroRatedManifestUrl for id=${dto.id}", CatalogUrlBuilder.isValidHttpUrl(dto.zeroRatedManifestUrl))
-                assertTrue("manifestVersion >= 1 for id=${dto.id}", dto.manifestVersion >= 1)
+                assertEquals("manifestVersion == 2 for id=${dto.id}", 2, dto.manifestVersion)
+                assertEquals(114, CatalogUrlBuilder.parseAvailableSurahs(dto.availableSurahs).size)
             }
             for (dto in classicReciters) {
                 assertTrue("Valid serverUrl for id=${dto.id}", CatalogUrlBuilder.isValidHttpUrl(dto.serverUrl))
@@ -951,15 +952,15 @@ class CatalogSyncRepositoryTest {
 
             val afasyManifest = gson.fromJson(afasyRaw, ZeroRatedManifestResponse::class.java)
             assertEquals(1, afasyManifest.reciterId)
-            assertEquals(1, afasyManifest.manifestVersion)
-            assertEquals(122, afasyManifest.tracks.size)
-            assertTrue(afasyManifest.tracks.all { it.s in 1..114 && it.p >= 1 && it.m.isNotBlank() })
+            assertEquals(2, afasyManifest.manifestVersion)
+            assertEquals(114, afasyManifest.tracks.size)
+            assertTrue(afasyManifest.tracks.all { it.s in 1..114 && it.p == 1 && it.m.isNotBlank() })
 
             val minshawiManifest = gson.fromJson(minshawiRaw, ZeroRatedManifestResponse::class.java)
             assertEquals(6, minshawiManifest.reciterId)
-            assertEquals(1, minshawiManifest.manifestVersion)
-            assertEquals(111, minshawiManifest.tracks.size)
-            assertTrue(minshawiManifest.tracks.all { it.s in 1..114 && it.p >= 1 && it.m.isNotBlank() })
+            assertEquals(2, minshawiManifest.manifestVersion)
+            assertEquals(114, minshawiManifest.tracks.size)
+            assertTrue(minshawiManifest.tracks.all { it.s in 1..114 && it.p == 1 && it.m.isNotBlank() })
 
             // Run CatalogSyncRepository end-to-end from empty DB against the real published JSONs
             val reciteurDao = FakeReciteurDao()
@@ -976,14 +977,14 @@ class CatalogSyncRepositoryTest {
             val repo = CatalogSyncRepository(reciteurDao, audioDao, syncStore, fetcher, clock = { 10_000L })
             val result = repo.syncIfNeeded()
 
-            // 12 classic * 114 + 122 Afasy + 111 Minshawi = 1601 tracks across 14 reciters
+            // 14 reciters * 114 single-file surahs = 1596 tracks across 14 reciters
             assertEquals(
-                CatalogSyncResult.Updated(catalogVersion = 1, recitersSynced = 14, audioTracksUpserted = 1601),
+                CatalogSyncResult.Updated(catalogVersion = 2, recitersSynced = 14, audioTracksUpserted = 1596),
                 result
             )
             assertEquals(14, reciteurDao.store.size)
-            assertEquals(122, audioDao.getAudiosByReciteurDirect(1).size)
-            assertEquals(111, audioDao.getAudiosByReciteurDirect(6).size)
+            assertEquals(114, audioDao.getAudiosByReciteurDirect(1).size)
+            assertEquals(114, audioDao.getAudiosByReciteurDirect(6).size)
             assertEquals(114, audioDao.getAudiosByReciteurDirect(10).size)
             assertEquals(
                 "https://cdn.mp3quran.net/audio/omar-kazabri/r1/001.mp3",
