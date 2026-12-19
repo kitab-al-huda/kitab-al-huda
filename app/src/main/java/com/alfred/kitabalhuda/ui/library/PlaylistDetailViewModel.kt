@@ -22,6 +22,20 @@ class PlaylistDetailViewModel(
         }
     }
 
+    fun removeSurahGroup(group: PlaylistSurahGroup) {
+        viewModelScope.launch {
+            repository.removeTracksFromPlaylist(group.parts.map { it.item })
+        }
+    }
+
+    fun moveSurahGroup(groups: List<PlaylistSurahGroup>, fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex || fromIndex !in groups.indices || toIndex !in groups.indices) return
+        viewModelScope.launch {
+            val updates = reorderPlaylistGroups(groups, fromIndex, toIndex)
+            repository.updateTrackOrder(updates)
+        }
+    }
+
     fun updateOrder(items: List<PlaylistDao.PlaylistTrack>) {
         viewModelScope.launch {
             // Update each item's orderIndex based on the list position

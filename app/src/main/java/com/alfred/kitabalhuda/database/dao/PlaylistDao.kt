@@ -16,9 +16,10 @@ interface PlaylistDao {
     fun getAllPlaylists(): LiveData<List<PlaylistEntity>>
 
     @Query("""
-        SELECT p.*, COUNT(pi.id) as trackCount
+        SELECT p.*, COUNT(DISTINCT a.reciteurId || ':' || a.sourateNumero) as trackCount
         FROM playlists p
         LEFT JOIN playlist_items pi ON p.id = pi.playlistId
+        LEFT JOIN audios a ON pi.audioId = a.id
         GROUP BY p.id
         ORDER BY p.createdAt DESC
     """)
@@ -45,6 +46,12 @@ interface PlaylistDao {
 
     @Delete
     suspend fun removePlaylistItem(item: PlaylistItemEntity)
+
+    @Delete
+    suspend fun removePlaylistItems(items: List<PlaylistItemEntity>)
+
+    @Query("SELECT audioId FROM playlist_items WHERE playlistId = :playlistId")
+    suspend fun getAudioIdsInPlaylist(playlistId: Int): List<Long>
     
     @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId")
     suspend fun clearPlaylist(playlistId: Int)

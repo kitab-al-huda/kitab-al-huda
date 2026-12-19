@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
@@ -41,6 +42,8 @@ class PlaylistDetailFragment : Fragment() {
             setContent {
                 KitabAlHudaTheme {
                     val tracks by viewModel.getPlaylistTracks(playlistId).observeAsState(emptyList())
+                    val groups = remember(tracks) { groupPlaylistTracks(tracks) }
+                    val orderedTracks = remember(groups) { groups.flatMap { it.parts } }
                     val playerUiState by playerViewModel.playerUiState.observeAsState(PlayerUiState.Idle)
 
                     val currentMediaId = when (val s = playerUiState) {
@@ -53,13 +56,13 @@ class PlaylistDetailFragment : Fragment() {
 
                     PlaylistDetailScreen(
                         playlistName = playlistName,
-                        tracks = tracks,
+                        groups = groups,
                         currentPlayingMediaId = currentMediaId,
                         isAudioPlaying = isAudioPlaying,
                         onBackClick = { parentFragmentManager.popBackStack() },
                         onPlayAllClick = {
-                            if (tracks.isNotEmpty()) {
-                                playerViewModel.playPlaylist(tracks, 0)
+                            if (orderedTracks.isNotEmpty()) {
+                                playerViewModel.playPlaylist(orderedTracks, 0)
                                 Toast.makeText(
                                     context,
                                     getString(R.string.playing_playlist, playlistName),
@@ -67,34 +70,28 @@ class PlaylistDetailFragment : Fragment() {
                                 ).show()
                             }
                         },
-                        onTrackClick = { track ->
-                            val startIndex = tracks.indexOf(track)
+                        onGroupClick = { group ->
+                            val startIndex = orderedTracks.indexOf(group.parts.first())
                             if (startIndex >= 0) {
-                                playerViewModel.playPlaylist(tracks, startIndex)
+                                playerViewModel.playPlaylist(orderedTracks, startIndex)
                                 Toast.makeText(
                                     context,
-                                    getString(R.string.playing_from, track.sourate.nomArabe),
+                                    getString(R.string.playing_from, group.sourate.nomArabe),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
                         },
-                        onDeleteTrackClick = { track ->
-                            viewModel.removeTrack(track.item)
+                        onDeleteGroupClick = { group ->
+                            viewModel.removeSurahGroup(group)
                         },
-                        onMoveTrackUpClick = { index ->
+                        onMoveGroupUpClick = { index ->
                             if (index > 0) {
-                                val currentList = tracks.toMutableList()
-                                val moved = currentList.removeAt(index)
-                                currentList.add(index - 1, moved)
-                                viewModel.updateOrder(currentList)
+                                viewModel.moveSurahGroup(groups, index, index - 1)
                             }
                         },
-                        onMoveTrackDownClick = { index ->
-                            if (index < tracks.size - 1) {
-                                val currentList = tracks.toMutableList()
-                                val moved = currentList.removeAt(index)
-                                currentList.add(index + 1, moved)
-                                viewModel.updateOrder(currentList)
+                        onMoveGroupDownClick = { index ->
+                            if (index < groups.size - 1) {
+                                viewModel.moveSurahGroup(groups, index, index + 1)
                             }
                         },
                         bottomPadding = bottomPadding

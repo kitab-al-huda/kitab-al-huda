@@ -45,7 +45,6 @@ import com.alfred.kitabalhuda.database.entity.PlaylistEntity
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
 import com.alfred.kitabalhuda.ui.theme.TealAccent
-import com.alfred.kitabalhuda.utils.toArabicIndic
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
@@ -89,11 +88,7 @@ class AddToPlaylistBottomSheet : BottomSheetDialogFragment() {
     private fun addToPlaylist(playlist: PlaylistEntity) {
         if (audioIds.isNotEmpty()) {
             viewModel.addTracksToPlaylist(playlist.id, audioIds)
-            val msg = if (audioIds.size > 1) {
-                getString(R.string.added_to_playlist_parts, playlist.name, audioIds.size.toArabicIndic())
-            } else {
-                getString(R.string.added_to_playlist, playlist.name)
-            }
+            val msg = getString(R.string.added_to_playlist, playlist.name)
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             dismiss()
         }

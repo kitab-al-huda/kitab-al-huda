@@ -41,13 +41,17 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
     }
 
     /**
-     * Inserts all parts of a surah into a playlist in order.
+     * Inserts all parts of a surah into a playlist in order, skipping any audioIds
+     * already present in the playlist to prevent duplicate rows.
      * Calling this with a single-element list works the same as addAudioToPlaylist.
      */
     suspend fun addAudioPartsToPlaylist(playlistId: Int, audioIds: List<Long>) {
         withContext(Dispatchers.IO) {
+            val existingAudioIds = playlistDao.getAudioIdsInPlaylist(playlistId).toHashSet()
+            val newAudioIds = audioIds.distinct().filter { it !in existingAudioIds }
+            if (newAudioIds.isEmpty()) return@withContext
             val maxOrder = playlistDao.getMaxOrderForPlaylist(playlistId) ?: -1
-            audioIds.forEachIndexed { index, audioId ->
+            newAudioIds.forEachIndexed { index, audioId ->
                 playlistDao.addPlaylistItem(
                     PlaylistItemEntity(
                         playlistId = playlistId,
@@ -62,6 +66,13 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
     suspend fun removeTrackFromPlaylist(item: PlaylistItemEntity) {
         withContext(Dispatchers.IO) {
             playlistDao.removePlaylistItem(item)
+        }
+    }
+
+    suspend fun removeTracksFromPlaylist(items: List<PlaylistItemEntity>) {
+        if (items.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            playlistDao.removePlaylistItems(items)
         }
     }
     

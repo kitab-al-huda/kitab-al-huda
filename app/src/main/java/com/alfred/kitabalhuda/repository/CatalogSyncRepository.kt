@@ -314,6 +314,7 @@ class CatalogSyncRepository(
                 fbMessageId = null,
                 duree = 0L
             )
+            audioDao.deleteStalePartsForSurah(dto.id, surahNumber, 1)
             upserted++
         }
         return upserted
@@ -406,6 +407,7 @@ class CatalogSyncRepository(
         )
 
         var tracksUpserted = 0
+        val maxPartBySurah = mutableMapOf<Int, Int>()
         for (track in validTracks) {
             val msgId = track.m.trim()
             upsertAudioPreservingId(
@@ -416,7 +418,15 @@ class CatalogSyncRepository(
                 fbMessageId = msgId,
                 duree = track.d.coerceAtLeast(0L)
             )
+            val prevMax = maxPartBySurah[track.s] ?: 0
+            if (track.p > prevMax) {
+                maxPartBySurah[track.s] = track.p
+            }
             tracksUpserted++
+        }
+
+        for ((surahNumber, maxPart) in maxPartBySurah) {
+            audioDao.deleteStalePartsForSurah(dto.id, surahNumber, maxPart)
         }
 
         val updatedManifestVersion = maxOf(dto.manifestVersion, manifest.manifestVersion)

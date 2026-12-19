@@ -133,6 +133,21 @@ class CatalogSyncRepositoryTest {
             return assignedId
         }
 
+        override suspend fun deleteStalePartsForSurah(
+            reciteurId: Int,
+            sourateNumero: Int,
+            maxPartNumber: Int
+        ) {
+            val staleIds = store.values
+                .filter {
+                    it.reciteurId == reciteurId &&
+                        it.sourateNumero == sourateNumero &&
+                        it.partNumber > maxPartNumber
+                }
+                .map { it.id }
+            staleIds.forEach { store.remove(it) }
+        }
+
         private fun getByReciteurSorted(reciteurId: Int): List<AudioEntity> =
             store.values
                 .filter { it.reciteurId == reciteurId }
@@ -528,6 +543,203 @@ class CatalogSyncRepositoryTest {
         assertEquals("m_new_minshawi", updatedTrack.fbMessageId)
         assertEquals(55176L, updatedTrack.duree)
         assertEquals(2, reciteurDao.getReciteurById(6)?.manifestVersion)
+    }
+
+    @Test
+    fun syncIfNeeded_purgesStalePartsWhenZeroRatedManifestTransitionsMultiPartToSinglePart() = runBlocking {
+        val reciteurDao = FakeReciteurDao(
+            listOf(
+                ReciteurEntity(
+                    id = 1,
+                    nom = "مشاري بن راشد العفاسي",
+                    imageUrl = "",
+                    description = null,
+                    isZeroRated = true,
+                    riwaya = "حفص عن عاصم",
+                    manifestVersion = 1
+                )
+            )
+        )
+        val audioDao = FakeAudioDao(
+            listOf(
+                AudioEntity(
+                    id = 10L,
+                    reciteurId = 1,
+                    sourateNumero = 1,
+                    duree = 52_000L,
+                    urlWeb = "messenger://m_s1_p1",
+                    fbMessageId = "m_s1_p1",
+                    partNumber = 1
+                ),
+                AudioEntity(
+                    id = 20L,
+                    reciteurId = 1,
+                    sourateNumero = 2,
+                    duree = 2_800_000L,
+                    urlWeb = "messenger://m_s2_old_p1",
+                    fbMessageId = "m_s2_old_p1",
+                    partNumber = 1
+                ),
+                AudioEntity(
+                    id = 21L,
+                    reciteurId = 1,
+                    sourateNumero = 2,
+                    duree = 2_700_000L,
+                    urlWeb = "messenger://m_s2_old_p2",
+                    fbMessageId = "m_s2_old_p2",
+                    partNumber = 2
+                ),
+                AudioEntity(
+                    id = 22L,
+                    reciteurId = 1,
+                    sourateNumero = 2,
+                    duree = 2_600_000L,
+                    urlWeb = "messenger://m_s2_old_p3",
+                    fbMessageId = "m_s2_old_p3",
+                    partNumber = 3
+                ),
+                AudioEntity(
+                    id = 30L,
+                    reciteurId = 1,
+                    sourateNumero = 3,
+                    duree = 2_500_000L,
+                    urlWeb = "messenger://m_s3_p1",
+                    fbMessageId = "m_s3_p1",
+                    partNumber = 1
+                ),
+                AudioEntity(
+                    id = 31L,
+                    reciteurId = 1,
+                    sourateNumero = 3,
+                    duree = 2_400_000L,
+                    urlWeb = "messenger://m_s3_p2",
+                    fbMessageId = "m_s3_p2",
+                    partNumber = 2
+                )
+            )
+        )
+        val syncStore = InMemoryCatalogSyncStore(localVersion = 1)
+        val manifestUrl1 = "https://kitab-al-huda.github.io/data/zero_rated/afasy.json"
+
+        val catalogJson = """
+            {
+              "catalogVersion": 2,
+              "reciters": [
+                {
+                  "id": 1,
+                  "nom": "مشاري بن راشد العفاسي",
+                  "isZeroRated": true,
+                  "riwaya": "حفص عن عاصم",
+                  "manifestVersion": 2,
+                  "zeroRatedManifestUrl": "$manifestUrl1"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val manifestV2Json = """
+            {
+              "reciterId": 1,
+              "manifestVersion": 2,
+              "tracks": [
+                {"s": 2, "p": 1, "d": 8100000, "m": "m_s2_unified_p1"},
+                {"s": 3, "p": 1, "d": 2500000, "m": "m_s3_p1"},
+                {"s": 3, "p": 2, "d": 2400000, "m": "m_s3_p2"}
+              ]
+            }
+        """.trimIndent()
+
+        val fetcher = FakeCatalogHttpFetcher { url ->
+            when (url) {
+                CatalogSyncRepository.DEFAULT_CATALOG_URL -> catalogJson
+                manifestUrl1 -> manifestV2Json
+                else -> throw AssertionError("Unexpected URL requested: $url")
+            }
+        }
+        val repo = CatalogSyncRepository(reciteurDao, audioDao, syncStore, fetcher, clock = { 50_000L })
+
+        val result = repo.syncIfNeeded()
+        assertEquals(CatalogSyncResult.Updated(2, 1, 3), result)
+        assertEquals(2, reciteurDao.getReciteurById(1)?.manifestVersion)
+
+        // Surah 2 collapsed from 3 parts to 1 part; p=1 preserved its AudioEntity.id (20L)
+        val surah2Parts = audioDao.getAudioPartsForSurah(1, 2)
+        assertEquals(1, surah2Parts.size)
+        assertEquals(20L, surah2Parts[0].id)
+        assertEquals(1, surah2Parts[0].partNumber)
+        assertEquals("m_s2_unified_p1", surah2Parts[0].fbMessageId)
+        assertEquals("messenger://m_s2_unified_p1", surah2Parts[0].urlWeb)
+        assertEquals(8_100_000L, surah2Parts[0].duree)
+
+        // Stale parts p=2 and p=3 are completely purged
+        assertNull(audioDao.getAudioByKey(1, 2, 2))
+        assertNull(audioDao.getAudioByKey(1, 2, 3))
+        assertFalse(audioDao.store.containsKey(21L))
+        assertFalse(audioDao.store.containsKey(22L))
+
+        // Surah 3 kept both parts intact with preserved IDs
+        val surah3Parts = audioDao.getAudioPartsForSurah(1, 3)
+        assertEquals(listOf(30L, 31L), surah3Parts.map { it.id })
+
+        // Surah 1 (absent from manifest) remains untouched
+        assertEquals(10L, audioDao.getAudioByKey(1, 1, 1)?.id)
+    }
+
+    @Test
+    fun syncIfNeeded_purgesLegacyMultiPartRowsWhenClassicReciterSynced() = runBlocking {
+        val reciteurDao = FakeReciteurDao(
+            listOf(
+                ReciteurEntity(
+                    id = 15,
+                    nom = "قارئ كلاسيكي",
+                    imageUrl = "",
+                    description = null,
+                    isZeroRated = true,
+                    manifestVersion = 1
+                )
+            )
+        )
+        val audioDao = FakeAudioDao(
+            listOf(
+                AudioEntity(id = 100L, reciteurId = 15, sourateNumero = 2, duree = 1000L, urlWeb = "messenger://old1", fbMessageId = "old1", partNumber = 1),
+                AudioEntity(id = 101L, reciteurId = 15, sourateNumero = 2, duree = 1000L, urlWeb = "messenger://old2", fbMessageId = "old2", partNumber = 2),
+                AudioEntity(id = 102L, reciteurId = 15, sourateNumero = 2, duree = 1000L, urlWeb = "messenger://old3", fbMessageId = "old3", partNumber = 3)
+            )
+        )
+        val syncStore = InMemoryCatalogSyncStore()
+        val catalogJson = """
+            {
+              "catalogVersion": 2,
+              "reciters": [
+                {
+                  "id": 15,
+                  "nom": "قارئ كلاسيكي",
+                  "isZeroRated": false,
+                  "serverUrl": "https://cdn.example.com/qari/",
+                  "availableSurahs": "2"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val repo = CatalogSyncRepository(
+            reciteurDao = reciteurDao,
+            audioDao = audioDao,
+            syncStore = syncStore,
+            fetcher = FakeCatalogHttpFetcher { catalogJson },
+            clock = { 10_000L }
+        )
+
+        val result = repo.syncIfNeeded()
+        assertEquals(CatalogSyncResult.Updated(2, 1, 1), result)
+
+        val surah2Parts = audioDao.getAudioPartsForSurah(15, 2)
+        assertEquals(1, surah2Parts.size)
+        assertEquals(100L, surah2Parts[0].id)
+        assertEquals("https://cdn.example.com/qari/002.mp3", surah2Parts[0].urlWeb)
+        assertNull(surah2Parts[0].fbMessageId)
+        assertNull(audioDao.getAudioByKey(15, 2, 2))
+        assertNull(audioDao.getAudioByKey(15, 2, 3))
     }
 
     @Test

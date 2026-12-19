@@ -50,4 +50,7 @@ interface AudioDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAudio(audio: AudioEntity): Long
+
+    @Query("DELETE FROM audios WHERE reciteurId = :reciteurId AND sourateNumero = :sourateNumero AND partNumber > :maxPartNumber")
+    suspend fun deleteStalePartsForSurah(reciteurId: Int, sourateNumero: Int, maxPartNumber: Int)
 }

@@ -49,13 +49,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfred.kitabalhuda.R
-import com.alfred.kitabalhuda.database.dao.PlaylistDao.PlaylistTrack
 import com.alfred.kitabalhuda.ui.player.RadialAudioBars
-import com.alfred.kitabalhuda.ui.theme.GoldLight
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
 import com.alfred.kitabalhuda.ui.theme.TealAccent
 import com.alfred.kitabalhuda.ui.theme.TealDark
-import com.alfred.kitabalhuda.ui.theme.TextPrimary
 import com.alfred.kitabalhuda.ui.theme.TextSecondary
 import com.alfred.kitabalhuda.ui.theme.TextTertiary
 import com.alfred.kitabalhuda.utils.toArabicIndic
@@ -64,15 +61,15 @@ import com.alfred.kitabalhuda.utils.toArabicIndic
 @Composable
 fun PlaylistDetailScreen(
     playlistName: String,
-    tracks: List<PlaylistTrack>,
+    groups: List<PlaylistSurahGroup>,
     currentPlayingMediaId: String?,
     isAudioPlaying: Boolean,
     onBackClick: () -> Unit,
     onPlayAllClick: () -> Unit,
-    onTrackClick: (PlaylistTrack) -> Unit,
-    onDeleteTrackClick: (PlaylistTrack) -> Unit,
-    onMoveTrackUpClick: (Int) -> Unit,
-    onMoveTrackDownClick: (Int) -> Unit,
+    onGroupClick: (PlaylistSurahGroup) -> Unit,
+    onDeleteGroupClick: (PlaylistSurahGroup) -> Unit,
+    onMoveGroupUpClick: (Int) -> Unit,
+    onMoveGroupDownClick: (Int) -> Unit,
     bottomPadding: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -136,7 +133,7 @@ fun PlaylistDetailScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        val countText = "${tracks.size.toArabicIndic()} ${stringResource(id = R.string.tracks_count)}"
+                        val countText = "${groups.size.toArabicIndic()} ${stringResource(id = R.string.tracks_count)}"
                         Text(
                             text = countText,
                             style = MaterialTheme.typography.bodyMedium,
@@ -144,7 +141,7 @@ fun PlaylistDetailScreen(
                         )
                     }
 
-                    if (tracks.isNotEmpty()) {
+                    if (groups.isNotEmpty()) {
                         Button(
                             onClick = onPlayAllClick,
                             colors = ButtonDefaults.buttonColors(
@@ -169,8 +166,8 @@ fun PlaylistDetailScreen(
                 }
             }
 
-            // Tracks List or Empty State
-            if (tracks.isEmpty()) {
+            // Surahs List or Empty State
+            if (groups.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -199,21 +196,20 @@ fun PlaylistDetailScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    itemsIndexed(tracks, key = { _, item -> item.item.id }) { index, track ->
-                        val isCurrentPlaying = currentPlayingMediaId != null &&
-                                currentPlayingMediaId == track.audio.fbMessageId
+                    itemsIndexed(groups, key = { _, group -> group.stableKey }) { index, group ->
+                        val isCurrentPlaying = group.matchesMediaId(currentPlayingMediaId)
 
-                        PlaylistTrackCard(
-                            track = track,
+                        PlaylistSurahCard(
+                            group = group,
                             index = index,
                             isCurrentlyPlaying = isCurrentPlaying,
                             isAudioPlaying = isAudioPlaying,
                             canMoveUp = index > 0,
-                            canMoveDown = index < tracks.size - 1,
-                            onClick = { onTrackClick(track) },
-                            onDeleteClick = { onDeleteTrackClick(track) },
-                            onMoveUpClick = { onMoveTrackUpClick(index) },
-                            onMoveDownClick = { onMoveTrackDownClick(index) }
+                            canMoveDown = index < groups.size - 1,
+                            onClick = { onGroupClick(group) },
+                            onDeleteClick = { onDeleteGroupClick(group) },
+                            onMoveUpClick = { onMoveGroupUpClick(index) },
+                            onMoveDownClick = { onMoveGroupDownClick(index) }
                         )
                     }
                 }
@@ -223,8 +219,8 @@ fun PlaylistDetailScreen(
 }
 
 @Composable
-private fun PlaylistTrackCard(
-    track: PlaylistTrack,
+private fun PlaylistSurahCard(
+    group: PlaylistSurahGroup,
     index: Int,
     isCurrentlyPlaying: Boolean,
     isAudioPlaying: Boolean,
@@ -295,7 +291,7 @@ private fun PlaylistTrackCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = track.sourate.nomArabe,
+                    text = group.sourate.nomArabe,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
@@ -303,9 +299,9 @@ private fun PlaylistTrackCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                val versesCount = "${track.sourate.nombreVersets.toArabicIndic()} ${stringResource(id = R.string.ayahs_count)}"
+                val versesCount = "${group.sourate.nombreVersets.toArabicIndic()} ${stringResource(id = R.string.ayahs_count)}"
                 Text(
-                    text = "${track.reciteur.nom} • $versesCount",
+                    text = "${group.reciteur.nom} • $versesCount",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                     maxLines = 1,
