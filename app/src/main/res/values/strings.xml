@@ -130,7 +130,7 @@
 
     <!-- About → parametres -->
     <string name="about_title">حول التطبيق</string>
-    <string name="about_version">الإصدار 2.0.0</string>
+    <string name="about_version">الإصدار 2.1.0</string>
     <string name="about_intro_title">نبذة عن كتاب الهدى</string>
     <string name="about_intro_body">تطبيق إسلامي يهدف إلى تسهيل الاستماع إلى القرآن الكريم والمحاضرات الدينية والمحتوى الروحي الإسلامي عبر منصة تقدم محتوى رقمي تفاعلي للمستخدمين في جميع أنحاء العالم.</string>
     <string name="about_zero_rated_title">ما هي ميزة الاستماع بدون رصيد؟</string>

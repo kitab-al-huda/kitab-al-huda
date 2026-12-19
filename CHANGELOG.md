@@ -7,6 +7,27 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.1.0] — 2026-12-19
+
+### Added
+- **Dynamic GitHub Pages OTA Catalog Sync**: Added `CatalogSyncRepository` and `CatalogModels` to sync a curated catalog of 14 reciters (including Omar Al-Qazabri and Al-Oyoon Al-Koushi in Warsh 'an Nafi') from GitHub Pages while preserving a 100% offline-first zero-rated first launch.
+- **Room `AppDatabase` v8**: Added `MIGRATION_7_8`, exported schema `8.json`, non-destructive `@Upsert` catalog synchronization, and new metadata columns (`isZeroRated`, `riwaya`, `serverUrl`, `manifestVersion`).
+- **Complete 114/114 Single-File Zero-Rated Recitations**: Upgraded both Mishary Rashid Al-Afasy (ID `7`) and Mohamed Siddiq El-Minshawi (ID `6`) to complete 114/114 single-file AAC tracks (manifest v2), filling all 10 previously missing El-Minshawi surahs (`84, 106–114`).
+- **Grouped Multi-Part Playlists & Stale-Part Cleanup**: Introduced `PlaylistSurahGroup` to group multi-part surahs cleanly with deduplication, atomic block reorder/delete, and automatic OTA stale-part cleanup (`deleteStalePartsForSurah`).
+- **Unit Test Coverage**: Added 20 new unit tests covering Room v7→v8 migration, catalog contract & sync, and playlist grouping/reordering, bringing the suite to 91 unit tests total.
+
+### Changed
+- **Zero-Rated Reciter Badge & Copy**: Replaced the ambiguous `"مجاني"` reciter badge with `"بدون رصيد"` paired with a `DataSaverOn` icon and clarified Arabic descriptions in the About screen.
+- **Metadata-Driven Reciter UI**: Replaced hardcoded reciter IDs with `reciter.isZeroRated` and added a subtle Arabic `riwaya` pill in the reciter picker.
+- **Legacy Seed Removal**: Removed the legacy 571-line `audios.csv` asset in favor of the bundled manifest seed and OTA catalog sync.
+
+### Fixed
+- **Playlist Surah Counting**: Fixed playlist item counts using `COUNT(DISTINCT ...)` so multi-part surahs are counted once.
+- **Multi-Part Surah Repetition**: Fixed multi-part surahs appearing repeatedly in playlists.
+- **Classic Reciter Playback Highlight**: Fixed playing-track highlight for classic `mp3quran.net` reciters.
+
+---
+
 ## [2.0.0] — 2026-12-18
 
 ### Added
