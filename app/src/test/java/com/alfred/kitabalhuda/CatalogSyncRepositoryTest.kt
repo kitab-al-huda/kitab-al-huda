@@ -924,25 +924,27 @@ class CatalogSyncRepositoryTest {
         val siteDataDir = File(workspaceRoot, "kitab-al-huda-site/data")
         val catalogFile = File(siteDataDir, "catalog.json")
         val afasyFile = File(siteDataDir, "zero_rated/afasy.json")
+        val maherFile = File(siteDataDir, "zero_rated/maher.json")
         val minshawiFile = File(siteDataDir, "zero_rated/minshawi.json")
 
-        if (catalogFile.isFile && afasyFile.isFile && minshawiFile.isFile) {
+        if (catalogFile.isFile && afasyFile.isFile && maherFile.isFile && minshawiFile.isFile) {
             val catalogRaw = catalogFile.readText(Charsets.UTF_8)
             val afasyRaw = afasyFile.readText(Charsets.UTF_8)
+            val maherRaw = maherFile.readText(Charsets.UTF_8)
             val minshawiRaw = minshawiFile.readText(Charsets.UTF_8)
 
             val catalog = gson.fromJson(catalogRaw, CatalogResponse::class.java)
-            assertEquals(2, catalog.catalogVersion)
+            assertEquals(3, catalog.catalogVersion)
             assertEquals(14, catalog.reciters.size)
 
             val zeroRatedReciters = catalog.reciters.filter { it.isZeroRated }
             val classicReciters = catalog.reciters.filterNot { it.isZeroRated }
-            assertEquals(listOf(1, 6), zeroRatedReciters.map { it.id })
-            assertEquals(12, classicReciters.size)
+            assertEquals(listOf(1, 5, 6), zeroRatedReciters.map { it.id })
+            assertEquals(11, classicReciters.size)
 
             for (dto in zeroRatedReciters) {
                 assertTrue("Valid zeroRatedManifestUrl for id=${dto.id}", CatalogUrlBuilder.isValidHttpUrl(dto.zeroRatedManifestUrl))
-                assertEquals("manifestVersion == 2 for id=${dto.id}", 2, dto.manifestVersion)
+                assertTrue("manifestVersion >= 1 for id=${dto.id}", dto.manifestVersion >= 1)
                 assertEquals(114, CatalogUrlBuilder.parseAvailableSurahs(dto.availableSurahs).size)
             }
             for (dto in classicReciters) {
@@ -955,6 +957,12 @@ class CatalogSyncRepositoryTest {
             assertEquals(2, afasyManifest.manifestVersion)
             assertEquals(114, afasyManifest.tracks.size)
             assertTrue(afasyManifest.tracks.all { it.s in 1..114 && it.p == 1 && it.m.isNotBlank() })
+
+            val maherManifest = gson.fromJson(maherRaw, ZeroRatedManifestResponse::class.java)
+            assertEquals(5, maherManifest.reciterId)
+            assertEquals(1, maherManifest.manifestVersion)
+            assertEquals(114, maherManifest.tracks.size)
+            assertTrue(maherManifest.tracks.all { it.s in 1..114 && it.p == 1 && it.m.isNotBlank() })
 
             val minshawiManifest = gson.fromJson(minshawiRaw, ZeroRatedManifestResponse::class.java)
             assertEquals(6, minshawiManifest.reciterId)
@@ -970,6 +978,7 @@ class CatalogSyncRepositoryTest {
                 when (url) {
                     CatalogSyncRepository.DEFAULT_CATALOG_URL -> catalogRaw
                     "https://kitab-al-huda.github.io/data/zero_rated/afasy.json" -> afasyRaw
+                    "https://kitab-al-huda.github.io/data/zero_rated/maher.json" -> maherRaw
                     "https://kitab-al-huda.github.io/data/zero_rated/minshawi.json" -> minshawiRaw
                     else -> throw AssertionError("Unexpected URL requested: $url")
                 }
@@ -979,11 +988,12 @@ class CatalogSyncRepositoryTest {
 
             // 14 reciters * 114 single-file surahs = 1596 tracks across 14 reciters
             assertEquals(
-                CatalogSyncResult.Updated(catalogVersion = 2, recitersSynced = 14, audioTracksUpserted = 1596),
+                CatalogSyncResult.Updated(catalogVersion = 3, recitersSynced = 14, audioTracksUpserted = 1596),
                 result
             )
             assertEquals(14, reciteurDao.store.size)
             assertEquals(114, audioDao.getAudiosByReciteurDirect(1).size)
+            assertEquals(114, audioDao.getAudiosByReciteurDirect(5).size)
             assertEquals(114, audioDao.getAudiosByReciteurDirect(6).size)
             assertEquals(114, audioDao.getAudiosByReciteurDirect(10).size)
             assertEquals(

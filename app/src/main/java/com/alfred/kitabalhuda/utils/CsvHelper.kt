@@ -41,13 +41,18 @@ object CsvHelper {
                     database.audioDao().insertAll(classicAudios)
                 }
 
-                // Load Minshawi Audios (Messenger BDD — zero-rated, 100% offline first launch)
-                val minshawiAudios = loadZeroRatedAudios(context, "csv/zero_rated/audios_minshawi.csv")
-                database.audioDao().insertAll(minshawiAudios)
-
-                // Load Afasy Audios (Messenger BDD — zero-rated, 100% offline first launch)
-                val afasyAudios = loadZeroRatedAudios(context, "csv/zero_rated/audios_afasy.csv")
-                database.audioDao().insertAll(afasyAudios)
+                // Load all bundled Zero-Rated Audios (Messenger BDD — 100% offline first launch)
+                val zeroRatedFiles = context.assets.list("csv/zero_rated")
+                    ?.filter { it.endsWith(".csv") }
+                    ?.sorted()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: listOf("audios_afasy.csv", "audios_maher.csv", "audios_minshawi.csv")
+                for (fileName in zeroRatedFiles) {
+                    val zeroRatedAudios = loadZeroRatedAudios(context, "csv/zero_rated/$fileName")
+                    if (zeroRatedAudios.isNotEmpty()) {
+                        database.audioDao().insertAll(zeroRatedAudios)
+                    }
+                }
 
             } catch (e: Exception) {
                 Log.e("CsvHelper", "Failed to populate database", e)
