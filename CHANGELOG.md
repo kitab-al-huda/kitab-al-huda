@@ -7,6 +7,21 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.2.0] — 2026-12-19
+
+### Added
+- **3rd Zero-Rated Reciter — Maher Al-Muaiqly (`ماهر المعيقلي`)**: Added complete 114/114 single-file AAC zero-rated tracks (`audios_maher.csv`, catalog v3) bundled offline in the APK and available via OTA sync.
+- **Reciter Search & Filters**: Added normalized Arabic search (name, riwaya, description) and filter chips (`الكل`, `بدون رصيد`, and dynamic riwaya chips such as `حفص عن عاصم` / `ورش عن نافع`) inside `ReciterSelectionBottomSheet`.
+- **Manual Catalog Refresh (`↻`)**: Added one-tap manual catalog sync (`syncIfNeeded(force = true)`) with progress indicator and Arabic toast feedback in both `ReciterSelectionBottomSheet` and `SettingsScreen`.
+- **Offline Bundled Zero-Rated Upgrade**: Added non-destructive `CsvHelper.syncBundledZeroRatedReciters()` so existing installations updating offline automatically receive newly bundled zero-rated reciters and newer manifests while preserving playlist/history IDs.
+- **Compose Material 3 Remote Announcements & In-App Actions**: Migrated `RemoteDialogFragment` to 100% Jetpack Compose & Material 3 (removing `fragment_remote_dialog.xml`), injected `DialogManager` via Koin with lifecycle/OkHttp safety, and added native in-app actions (`open_reciter`, `play_surah`, `share_app`, `sync_catalog`) with themed icons.
+- **Unit Test Coverage**: Added 29 new unit tests (`DialogManagerTest`, `ReciterFilterTest`, `BundledZeroRatedUpgradeTest`), bringing the suite to 120 unit tests total.
+
+### Fixed
+- **Bottom Sheet Scroll & Handle Drag**: Fixed nested scroll conflict in `ReciterSelectionBottomSheet` and `AddToPlaylistBottomSheet` using `rememberNestedScrollInteropConnection()` and vertical scrollable header dispatch so both list scrolling and drag-handle dismissal work smoothly.
+
+---
+
 ## [2.1.0] — 2026-12-19
 
 ### Added

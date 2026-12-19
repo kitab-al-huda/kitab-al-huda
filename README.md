@@ -1,7 +1,7 @@
 # 🌟 Kitab al-Huda (كتاب الهدى)
 
 [![Download](https://img.shields.io/github/v/release/kitab-al-huda/kitab-al-huda?label=Download&color=C5A059)](https://github.com/kitab-al-huda/kitab-al-huda/releases/latest)
-![Version](https://img.shields.io/badge/version-2.1.0-00897B)
+![Version](https://img.shields.io/badge/version-2.2.0-00897B)
 
 **Kitab al-Huda** is a premium, modern Islamic Android application designed to provide seamless access to Quran recitations, daily Hadiths, and personal spiritual management. Built using cutting-edge Android development practices, it features a beautiful Material 3 design, a robust local persistence layer, and a highly innovative data-saving streaming architecture.
 
@@ -16,7 +16,7 @@ To bridge this digital divide and make sacred knowledge accessible to everyone, 
 * **Zero-Data Playback**: By hosting high-quality Quranic audio files within secure Facebook Messenger attachment streams, the media requests flow strictly through zero-rated Facebook domains (`*.facebook.com`, `*.fbcdn.net`, `*.fbsbx.com`).
 * **Messenger as a Media Database**: Audio files are uploaded to a designated Messenger thread. The application retrieves these secure `message_id`s and translates them on-the-fly into temporary CDN URLs using the Facebook Graph API.
 * **Cost-Free Streaming**: Users with a social-only data plan can stream surahs without consuming any general internet quota.
-* **Zero-Rated Reciters & OTA Catalog**: Both **Mishary Rashid Al-Afasy** (reciter ID `7`) and **Mohamed Siddiq El-Minshawi** (reciter ID `6`) are pre-seeded with complete 114/114 single-file AAC surah recitations, complemented by offline-first GitHub Pages OTA catalog sync across 14 curated reciters (including Warsh recitations).
+* **Zero-Rated Reciters & OTA Catalog**: Three reciters — **Mishary Rashid Al-Afasy** (ID `1`), **Maher Al-Muaiqly** (ID `5`), and **Mohamed Siddiq El-Minshawi** (ID `6`) — are pre-seeded with complete 114/114 single-file AAC surah recitations, complemented by offline-first GitHub Pages OTA catalog sync across 14 curated reciters (including Warsh recitations) with Arabic search, riwaya/zero-rated filters, and manual refresh.
 
 ```
                       ┌──────────────────────────────────────────────┐
@@ -50,7 +50,7 @@ To bridge this digital divide and make sacred knowledge accessible to everyone, 
 
 * **Language**: [Kotlin 2.0.21](https://kotlinlang.org/) (Java 17) - 100% Type-safe & modern.
 * **UI & Architecture**: **Jetpack Compose & Material 3** (Android 15 Edge-to-Edge), MVVM Architecture, Single Activity Pattern, Navigation Component, and minimal ViewBinding shell.
-* **Dependency Injection**: [Koin 4.0.4](https://insert-koin.io/) - Lightweight Kotlin DI (`di/AppModule.kt`, 24 bindings) with automated module graph verification (91 unit tests total).
+* **Dependency Injection**: [Koin 4.0.4](https://insert-koin.io/) - Lightweight Kotlin DI (`di/AppModule.kt`, 25 bindings) with automated module graph verification (120 unit tests total).
 * **Local Database**: [Room 2.7.1 + KSP](https://developer.android.com/training/data-storage/room) (`2.0.21-1.0.28`) - `AppDatabase` v8 with non-destructive `@Upsert` OTA catalog sync, playlists, surahs metadata, and listening history with exported schemas (`app/schemas/`).
 * **Audio Engine**: [Jetpack Media3 (ExoPlayer & MediaSession)](https://developer.android.com/guide/topics/media/media3) - High-performance audio engine with `ResolvingDataSource`, `CacheInvalidatingDataSource`, and custom error handling.
 * **Network & API**: [Retrofit 2](https://square.github.io/retrofit/) & [Gson](https://github.com/google/gson) - Type-safe HTTP client to query Facebook Graph API.
