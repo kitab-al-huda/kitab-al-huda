@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Luminous Teal Diamond Finial -->
+    <path android:pathData="M54.0,25.5 Q54.7,25.5 55.2,26.1 L57.5,28.7 Q58.1,29.4 57.5,30.1 L54.6,33.3 Q54.0,33.9 53.4,33.3 L50.5,30.1 Q49.9,29.4 50.5,28.7 L52.8,26.1 Q53.3,25.5 54.0,25.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="58"
+                android:endY="33.9"
+                android:startX="50"
+                android:startY="25.5"
+                android:type="linear">
+                <item
+                    android:color="#FF4DF7E3"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF03DAC5"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Symmetrical Recitation Soundwave Bars + Open Quran Main Pages -->
+    <path android:pathData="M36.90,48.50 A2.30,2.30 0 0 1 41.50,48.50 L41.50,57.10 A2.30,2.30 0 0 1 36.90,57.10 Z M44.30,42.10 A2.30,2.30 0 0 1 48.90,42.10 L48.90,61.10 A2.30,2.30 0 0 1 44.30,61.10 Z M54.0,34.4 C54.6,34.4 56.3,36.2 56.3,37.8 L56.3,64.5 A2.3,2.3 0 0 1 51.7,64.5 L51.7,37.8 C51.7,36.2 53.4,34.4 54.0,34.4 Z M59.10,42.10 A2.30,2.30 0 0 1 63.70,42.10 L63.70,61.10 A2.30,2.30 0 0 1 59.10,61.10 Z M66.50,48.50 A2.30,2.30 0 0 1 71.10,48.50 L71.10,57.10 A2.30,2.30 0 0 1 66.50,57.10 Z M53.3,72.4 C48.2,66.2 39.8,64.0 30.2,61.6 L28.4,64.8 C37.8,67.6 46.2,69.6 53.3,75.8 Z M54.7,72.4 C59.8,66.2 68.2,64.0 77.8,61.6 L79.6,64.8 C70.2,67.6 61.8,69.6 54.7,75.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="76"
+                android:startX="34"
+                android:startY="34"
+                android:type="linear">
+                <item
+                    android:color="#FFFFE082"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFECC462"
+                    android:offset="0.48" />
+                <item
+                    android:color="#FFC29542"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Open Quran Upper Stacked Page Edges -->
+    <path
+        android:fillAlpha="0.9"
+        android:pathData="M51.6,69.4 C46.8,64.6 39.8,62.3 32.4,60.0 L31.4,61.3 C38.8,63.6 45.8,65.7 51.0,70.3 Z M56.4,69.4 C61.2,64.6 68.2,62.3 75.6,60.0 L76.6,61.3 C69.2,63.6 62.2,65.7 57.0,70.3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="76"
+                android:startX="34"
+                android:startY="34"
+                android:type="linear">
+                <item
+                    android:color="#FFFFE082"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFECC462"
+                    android:offset="0.48" />
+                <item
+                    android:color="#FFC29542"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Open Quran Outer Cradle & Spine Pedestal -->
+    <path android:pathData="M25.4,66.2 Q24.6,66.9 25.3,67.8 C32.6,71.4 41.6,73.7 49.4,78.5 C50.6,80.4 52.2,81.4 54.0,81.4 C55.8,81.4 57.4,80.4 58.6,78.5 C66.4,73.7 75.4,71.4 82.7,67.8 Q83.4,66.9 82.6,66.2 Q81.9,65.7 81.0,66.2 C74.0,69.6 65.0,71.8 57.0,76.4 C56.1,77.9 55.1,78.8 54.0,78.8 C52.9,78.8 51.9,77.9 51.0,76.4 C43.0,71.8 34.0,69.6 27.0,66.2 Q26.1,65.7 25.4,66.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="83"
+                android:endY="82"
+                android:startX="25"
+                android:startY="64"
+                android:type="linear">
+                <item
+                    android:color="#FFF7D678"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFD7B15A"
+                    android:offset="0.5" />
+                <item
+                    android:color="#FFBA8E3C"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
