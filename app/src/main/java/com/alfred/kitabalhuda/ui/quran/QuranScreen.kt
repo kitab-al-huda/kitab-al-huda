@@ -279,7 +279,7 @@ fun QuranScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(sourates, key = { it.numero }) { sourate ->
-                val isAvailable = !isAvailableLoaded || availableSurahNumbers.contains(sourate.numero)
+                val isAvailable = availableSurahNumbers.isEmpty() || availableSurahNumbers.contains(sourate.numero)
                 val isCurrentlyPlaying = currentPlayingSurahNumber == sourate.numero
                 val key = SurahDownloadKey(selectedReciterId, sourate.numero)
                 val taskStatus = taskStates[key]
@@ -567,7 +567,9 @@ private fun SurahItemCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                val place = if (sourate.lieuRevelation == "MECCA") {
+                val place = if (sourate.lieuRevelation.equals("Meccan", ignoreCase = true) ||
+                    sourate.lieuRevelation.equals("MECCA", ignoreCase = true)
+                ) {
                     stringResource(id = R.string.filter_mecca)
                 } else {
                     stringResource(id = R.string.filter_medina)

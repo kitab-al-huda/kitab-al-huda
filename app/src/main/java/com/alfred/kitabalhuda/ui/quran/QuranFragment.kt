@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -29,18 +30,21 @@ import com.alfred.kitabalhuda.download.SurahDownloadKey
 import com.alfred.kitabalhuda.download.SurahDownloadStatus
 import com.alfred.kitabalhuda.download.groupDownloadedRecords
 import com.alfred.kitabalhuda.repository.ReciteurRepository
+import com.alfred.kitabalhuda.ui.player.FullPlayerFragment
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
 import com.alfred.kitabalhuda.utils.ReciterPreferences
 import com.alfred.kitabalhuda.utils.toArabicIndic
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -63,7 +67,14 @@ class QuranFragment : Fragment() {
 
     private val selectedReciterIdFlow = MutableStateFlow(-1)
     private val allPartsCountByKeyFlow = MutableStateFlow<Map<SurahDownloadKey, Int>>(emptyMap())
-    private var loadReciterJob: Job? = null
+
+    private val fullPlayerDismissCallback = object : FragmentManager.FragmentLifecycleCallbacks() {
+        override fun onFragmentViewDestroyed(fm: FragmentManager, f: Fragment) {
+            if (f is FullPlayerFragment) {
+                refreshSelectedReciterFromPrefs()
+            }
+        }
+    }
 
     private var pendingAfterNotificationPermission: (() -> Unit)? = null
 
@@ -84,8 +95,10 @@ class QuranFragment : Fragment() {
         val initialReciterId = ReciterPreferences.getSelectedReciterId(ctx)
         selectedReciterIdState = initialReciterId
         selectedReciterNameState = ReciterPreferences.getSelectedReciterName(ctx)
+        if (selectedReciterIdFlow.value != initialReciterId) {
+            resetReciterDerivedState()
+        }
         selectedReciterIdFlow.value = initialReciterId
-        loadReciterData(initialReciterId, resetBeforeLoad = true)
 
         return ComposeView(ctx).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -191,6 +204,12 @@ class QuranFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         setupFragmentResultListeners()
         observeDownloadsAndEvents()
+        activity?.supportFragmentManager?.registerFragmentLifecycleCallbacks(fullPlayerDismissCallback, true)
+    }
+
+    override fun onDestroyView() {
+        activity?.supportFragmentManager?.unregisterFragmentLifecycleCallbacks(fullPlayerDismissCallback)
+        super.onDestroyView()
     }
 
     override fun onResume() {
@@ -205,60 +224,91 @@ class QuranFragment : Fragment() {
         val idChanged = newId != selectedReciterIdState
         selectedReciterIdState = newId
         selectedReciterNameState = newName
+        if (idChanged) {
+            resetReciterDerivedState()
+        }
         selectedReciterIdFlow.value = newId
-        if (idChanged || (!isAvailableLoadedState && loadReciterJob?.isActive != true)) {
-            loadReciterData(newId, resetBeforeLoad = idChanged)
-        }
     }
 
-    private fun loadReciterData(reciterId: Int, resetBeforeLoad: Boolean) {
-        if (resetBeforeLoad) {
-            isAvailableLoadedState = false
-            availableSurahNumbersState = emptySet()
-            selectedReciterIsZeroRatedState = false
-            downloadedSurahNumbersState = emptySet()
-            allPartsCountByKeyFlow.value = emptyMap()
-        }
-        loadReciterJob?.cancel()
-        loadReciterJob = lifecycleScope.launch {
-            val (audios, reciteur) = withContext(Dispatchers.IO) {
-                audioDao.getAudiosByReciteurDirect(reciterId) to reciteurRepository.getReciteurById(reciterId)
-            }
-            if (reciterId != selectedReciterIdState) return@launch
-            val partsMap = audios
-                .groupBy { SurahDownloadKey(reciterId, it.sourateNumero) }
-                .mapValues { it.value.size }
-            allPartsCountByKeyFlow.value = partsMap
-            availableSurahNumbersState = audios.map { it.sourateNumero }.toSet()
-            selectedReciterIsZeroRatedState = reciteur?.isZeroRated == true
-            isAvailableLoadedState = true
-        }
+    private fun resetReciterDerivedState() {
+        isAvailableLoadedState = false
+        availableSurahNumbersState = emptySet()
+        selectedReciterIsZeroRatedState = false
+        downloadedSurahNumbersState = emptySet()
+        allPartsCountByKeyFlow.value = emptyMap()
     }
 
+    private data class ReciterAudioSnapshot(
+        val reciterId: Int,
+        val partsMap: Map<SurahDownloadKey, Int>,
+        val availableSurahs: Set<Int>,
+        val isZeroRated: Boolean,
+        val hasAudios: Boolean
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeDownloadsAndEvents() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(
-                    audioDao.getDownloadedTracks(),
-                    selectedReciterIdFlow,
-                    allPartsCountByKeyFlow
-                ) { records, reciterId, partsCounts ->
-                    if (reciterId <= 0) return@combine emptySet()
-                    val reciterRecords = records.filter { it.audio.reciteurId == reciterId }
-                    val groups = groupDownloadedRecords(
-                        records = reciterRecords,
-                        fileSizeProvider = { path ->
-                            val f = File(path)
-                            if (f.isFile) f.length() else 0L
-                        },
-                        allPartsCountByKey = partsCounts.ifEmpty { null }
-                    )
-                    groups.firstOrNull()?.surahs?.map { it.sourate.numero }?.toSet() ?: emptySet()
+                launch {
+                    selectedReciterIdFlow
+                        .flatMapLatest { reciterId ->
+                            if (reciterId <= 0) {
+                                flowOf(null)
+                            } else {
+                                audioDao.getAudiosByReciteur(reciterId)
+                                    .map { audios ->
+                                        val reciteur = reciteurRepository.getReciteurById(reciterId)
+                                        val partsMap = audios
+                                            .groupBy { SurahDownloadKey(reciterId, it.sourateNumero) }
+                                            .mapValues { it.value.size }
+                                        ReciterAudioSnapshot(
+                                            reciterId = reciterId,
+                                            partsMap = partsMap,
+                                            availableSurahs = audios.map { it.sourateNumero }.toSet(),
+                                            isZeroRated = reciteur?.isZeroRated == true,
+                                            hasAudios = audios.isNotEmpty()
+                                        )
+                                    }
+                            }
+                        }
+                        .flowOn(Dispatchers.IO)
+                        .collect { snapshot ->
+                            if (snapshot == null) {
+                                resetReciterDerivedState()
+                                return@collect
+                            }
+                            if (snapshot.reciterId != selectedReciterIdState) return@collect
+                            allPartsCountByKeyFlow.value = snapshot.partsMap
+                            availableSurahNumbersState = snapshot.availableSurahs
+                            selectedReciterIsZeroRatedState = snapshot.isZeroRated
+                            isAvailableLoadedState = snapshot.hasAudios
+                        }
                 }
-                    .flowOn(Dispatchers.IO)
-                    .collect { downloadedSurahs ->
-                        downloadedSurahNumbersState = downloadedSurahs
+
+                launch {
+                    combine(
+                        audioDao.getDownloadedTracks(),
+                        selectedReciterIdFlow,
+                        allPartsCountByKeyFlow
+                    ) { records, reciterId, partsCounts ->
+                        if (reciterId <= 0) return@combine emptySet()
+                        val reciterRecords = records.filter { it.audio.reciteurId == reciterId }
+                        val groups = groupDownloadedRecords(
+                            records = reciterRecords,
+                            fileSizeProvider = { path ->
+                                val f = File(path)
+                                if (f.isFile) f.length() else 0L
+                            },
+                            allPartsCountByKey = partsCounts.ifEmpty { null }
+                        )
+                        groups.firstOrNull()?.surahs?.map { it.sourate.numero }?.toSet() ?: emptySet()
                     }
+                        .flowOn(Dispatchers.IO)
+                        .collect { downloadedSurahs ->
+                            downloadedSurahNumbersState = downloadedSurahs
+                        }
+                }
             }
         }
     }
@@ -293,7 +343,7 @@ class QuranFragment : Fragment() {
                         )
                     )
                     .setPositiveButton(R.string.delete) { _, _ ->
-                        viewLifecycleOwner.lifecycleScope.launch {
+                        lifecycleScope.launch {
                             audioDownloadManager.deleteSurahDownload(reciterId, sourate.numero)
                             context?.let { safeCtx ->
                                 Toast.makeText(safeCtx, R.string.download_deleted_toast, Toast.LENGTH_SHORT).show()
@@ -340,7 +390,7 @@ class QuranFragment : Fragment() {
     }
 
     private fun enqueueSurahDownload(reciterId: Int, sourateNumero: Int) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        lifecycleScope.launch {
             val result = audioDownloadManager.enqueueSurah(reciterId, sourateNumero)
             val ctx = context ?: return@launch
             when (result) {
@@ -366,7 +416,7 @@ class QuranFragment : Fragment() {
     }
 
     private fun enqueueReciterDownload(reciterId: Int) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        lifecycleScope.launch {
             val result = audioDownloadManager.enqueueReciter(reciterId)
             val ctx = context ?: return@launch
             when (result) {
@@ -414,10 +464,13 @@ class QuranFragment : Fragment() {
             val reciterId = bundle.getInt(ReciterSelectionBottomSheet.RESULT_RECITER_ID, -1)
             val name = bundle.getString(ReciterSelectionBottomSheet.RESULT_RECITER_NAME) ?: return@setFragmentResultListener
             val resolvedId = if (reciterId > 0) reciterId else ReciterPreferences.getSelectedReciterId(requireContext())
+            val idChanged = resolvedId != selectedReciterIdState
             selectedReciterIdState = resolvedId
             selectedReciterNameState = name
+            if (idChanged) {
+                resetReciterDerivedState()
+            }
             selectedReciterIdFlow.value = resolvedId
-            loadReciterData(resolvedId, resetBeforeLoad = true)
         }
 
         parentFragmentManager.setFragmentResultListener(

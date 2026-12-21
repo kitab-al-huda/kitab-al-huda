@@ -236,7 +236,7 @@ class FullPlayerFragment : BottomSheetDialogFragment() {
                             )
                         )
                         .setPositiveButton(R.string.delete) { _, _ ->
-                            viewLifecycleOwner.lifecycleScope.launch {
+                            lifecycleScope.launch {
                                 audioDownloadManager.deleteSurahDownload(key.reciteurId, key.sourateNumero)
                                 context?.let { safeCtx ->
                                     Toast.makeText(safeCtx, R.string.download_deleted_toast, Toast.LENGTH_SHORT).show()

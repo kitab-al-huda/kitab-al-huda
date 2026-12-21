@@ -792,15 +792,26 @@ private fun ActiveDownloadsBanner(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = TealAccent,
-                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-            )
+            if (progress > 0f) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = TealAccent,
+                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = TealAccent,
+                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 

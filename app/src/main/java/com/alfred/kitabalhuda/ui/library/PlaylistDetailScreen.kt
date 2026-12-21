@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
@@ -115,6 +116,7 @@ fun PlaylistDetailScreen(
         .filterIsInstance<SurahDownloadStatus.Downloading>()
         .firstOrNull()
         ?.progress
+        ?.takeIf { it > 0f }
         ?.coerceIn(0f, 1f)
 
     Scaffold(
@@ -542,6 +544,14 @@ private fun PlaylistSurahCard(
                             modifier = Modifier.size(14.dp),
                             strokeWidth = 1.8.dp,
                             color = TealAccent
+                        )
+                    } else if (taskStatus is SurahDownloadStatus.Failed) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = stringResource(id = R.string.download_cd_failed),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(14.dp)
                         )
                     } else if (isDownloaded) {
                         Spacer(modifier = Modifier.width(6.dp))

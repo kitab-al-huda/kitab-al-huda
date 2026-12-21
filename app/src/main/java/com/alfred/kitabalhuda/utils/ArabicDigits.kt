@@ -52,13 +52,22 @@ fun Long.formatFileSizeArabic(): String {
         return "${safeBytes.toArabicIndic()} بايت"
     }
 
-    val (value, unit) = when {
-        safeBytes < mb -> (safeBytes / kb) to "ك.ب"
-        safeBytes < gb -> (safeBytes / mb) to "م.ب"
-        else -> (safeBytes / gb) to "ج.ب"
+    val units = arrayOf("ك.ب", "م.ب", "ج.ب")
+    var (value, unitIndex) = when {
+        safeBytes < mb -> (safeBytes / kb) to 0
+        safeBytes < gb -> (safeBytes / mb) to 1
+        else -> (safeBytes / gb) to 2
     }
 
-    val rawNumber = String.format(Locale.US, "%.1f", value).removeSuffix(".0")
+    var formattedValue = String.format(Locale.US, "%.1f", value)
+    while (unitIndex < units.lastIndex && formattedValue.toDouble() >= 1024.0) {
+        unitIndex++
+        value /= 1024.0
+        formattedValue = String.format(Locale.US, "%.1f", value)
+    }
+
+    val unit = units[unitIndex]
+    val rawNumber = formattedValue.removeSuffix(".0")
     val formattedNumber = if (DigitHelper.useArabicIndic) {
         rawNumber.map { c ->
             when {
