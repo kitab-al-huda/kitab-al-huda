@@ -67,6 +67,9 @@ interface AudioDao {
     @Query("UPDATE audios SET pathLocal = NULL WHERE reciteurId = :reciteurId")
     suspend fun clearLocalPathsForReciter(reciteurId: Int)
 
+    @Query("UPDATE audios SET pathLocal = NULL WHERE pathLocal = :pathLocal")
+    suspend fun clearLocalPathByPath(pathLocal: String)
+
     @Query("UPDATE audios SET pathLocal = NULL WHERE pathLocal IS NOT NULL")
     suspend fun clearAllLocalPaths()
 
@@ -76,11 +79,11 @@ interface AudioDao {
     @Query("SELECT * FROM audios WHERE id = :audioId LIMIT 1")
     suspend fun getAudioById(audioId: Long): AudioEntity?
 
-    @Query("SELECT pathLocal FROM audios WHERE fbMessageId = :fbMessageId AND pathLocal IS NOT NULL ORDER BY id ASC LIMIT 1")
-    suspend fun getLocalPathByFbMessageId(fbMessageId: String): String?
+    @Query("SELECT pathLocal FROM audios WHERE fbMessageId = :fbMessageId AND pathLocal IS NOT NULL ORDER BY id ASC")
+    suspend fun getLocalPathsByFbMessageId(fbMessageId: String): List<String>
 
-    @Query("SELECT pathLocal FROM audios WHERE urlWeb = :urlWeb AND pathLocal IS NOT NULL ORDER BY id ASC LIMIT 1")
-    suspend fun getLocalPathByUrlWeb(urlWeb: String): String?
+    @Query("SELECT pathLocal FROM audios WHERE urlWeb = :urlWeb AND pathLocal IS NOT NULL ORDER BY id ASC")
+    suspend fun getLocalPathsByUrlWeb(urlWeb: String): List<String>
 
     @Query("SELECT * FROM audios WHERE reciteurId = :reciteurId AND sourateNumero = :sourateNumero AND partNumber > :maxPartNumber")
     suspend fun getStalePartsForSurah(reciteurId: Int, sourateNumero: Int, maxPartNumber: Int): List<AudioEntity>

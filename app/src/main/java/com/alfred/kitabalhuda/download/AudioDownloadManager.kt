@@ -10,9 +10,11 @@ import com.alfred.kitabalhuda.database.entity.AudioEntity
 import com.alfred.kitabalhuda.repository.AudioResolutionResult
 import com.alfred.kitabalhuda.repository.MessengerRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -120,6 +123,7 @@ class AudioDownloadManager(
     private val cancelledKeys = mutableSetOf<SurahDownloadKey>()
     private val activeCall = AtomicReference<Call?>(null)
     private var activeKey: SurahDownloadKey? = null
+    private var activeDeferred: CompletableDeferred<Unit>? = null
     private var activeReciterId: Int = -1
     private var currentSurahName: String = ""
     private var currentReciterName: String = ""
@@ -127,6 +131,8 @@ class AudioDownloadManager(
     private var batchTotal: Int = 0
     private var consecutiveTransientErrors: Int = 0
     private var workerJob: Job? = null
+    private var isWorkerRunning: Boolean = false
+    private var workerGeneration: Long = 0L
     @Volatile
     private var cancelAllPreservePartFiles: Boolean = false
     @Volatile
@@ -156,6 +162,7 @@ class AudioDownloadManager(
             }
             sum
         }
+        .flowOn(Dispatchers.IO)
         .distinctUntilChanged()
 
     fun isCellularConnection(): Boolean =
@@ -249,7 +256,7 @@ class AudioDownloadManager(
     private suspend fun enqueueKeys(keys: List<SurahDownloadKey>): EnqueueResult {
         val addedKeys = mutableListOf<SurahDownloadKey>()
         var shouldStartService = false
-        var summarySnapshot: ActiveDownloadsSummary? = null
+        var generationToLaunch: Long? = null
 
         queueMutex.withLock {
             for (key in keys) {
@@ -263,14 +270,16 @@ class AudioDownloadManager(
                 return EnqueueResult.Started(0)
             }
 
-            if (workerJob?.isActive != true) {
+            if (!isWorkerRunning) {
+                isWorkerRunning = true
                 cancelAllRequested = false
                 cancelAllPreservePartFiles = false
                 batchTotal = addedKeys.size
                 batchCompleted = 0
                 consecutiveTransientErrors = 0
+                workerGeneration++
+                generationToLaunch = workerGeneration
                 shouldStartService = true
-                workerJob = scope.launch { runQueueLoop() }
             } else {
                 batchTotal += addedKeys.size
             }
@@ -283,12 +292,21 @@ class AudioDownloadManager(
                 mutable
             }
 
-            summarySnapshot = buildSummaryLocked(currentProgress = _activeSummary.value.currentProgress)
+            val summarySnapshot = buildSummaryLocked(currentProgress = _activeSummary.value.currentProgress)
+            _activeSummary.value = summarySnapshot
         }
 
-        summarySnapshot?.let { _activeSummary.value = it }
         if (shouldStartService) {
             serviceController.startService()
+        }
+        if (generationToLaunch != null) {
+            val gen = generationToLaunch!!
+            val launched = scope.launch { runQueueLoop(gen) }
+            queueMutex.withLock {
+                if (workerGeneration == gen && isWorkerRunning) {
+                    workerJob = launched
+                }
+            }
         }
         return EnqueueResult.Started(addedKeys.size)
     }
@@ -296,6 +314,7 @@ class AudioDownloadManager(
     suspend fun cancelSurah(reciteurId: Int, sourateNumero: Int) {
         val key = SurahDownloadKey(reciteurId, sourateNumero)
         var callToCancel: Call? = null
+        var deferredToAwait: CompletableDeferred<Unit>? = null
         var removeFromTaskMap = false
         var summarySnapshot: ActiveDownloadsSummary? = null
 
@@ -308,6 +327,7 @@ class AudioDownloadManager(
             if (activeKey == key) {
                 cancelledKeys.add(key)
                 callToCancel = activeCall.get()
+                deferredToAwait = activeDeferred
             }
             if (activeKey != null || pendingQueue.isNotEmpty()) {
                 summarySnapshot = buildSummaryLocked(currentProgress = _activeSummary.value.currentProgress)
@@ -315,10 +335,15 @@ class AudioDownloadManager(
         }
 
         callToCancel?.cancel()
+        deferredToAwait?.await()
         if (removeFromTaskMap) {
             removeTaskState(key)
         }
-        summarySnapshot?.let { _activeSummary.value = it }
+        summarySnapshot?.let { snapshot ->
+            if (snapshot.isActive) {
+                _activeSummary.update { current -> if (current.isActive) snapshot else current }
+            }
+        }
     }
 
     suspend fun cancelAll(preservePartFiles: Boolean = false) {
@@ -326,10 +351,13 @@ class AudioDownloadManager(
         val activeToCancel: SurahDownloadKey?
         val jobToCancel: Job?
         val callToCancel: Call?
+        val cancelledGeneration: Long
 
         queueMutex.withLock {
             cancelAllRequested = true
             cancelAllPreservePartFiles = preservePartFiles
+            workerGeneration++
+            cancelledGeneration = workerGeneration
             removedQueued.addAll(pendingQueue)
             pendingQueue.clear()
             queuedKeys.clear()
@@ -340,7 +368,9 @@ class AudioDownloadManager(
             jobToCancel = workerJob
             callToCancel = activeCall.get()
             workerJob = null
+            isWorkerRunning = false
             activeKey = null
+            activeDeferred = null
             activeReciterId = -1
             currentSurahName = ""
             currentReciterName = ""
@@ -353,6 +383,11 @@ class AudioDownloadManager(
         jobToCancel?.cancel()
         if (jobToCancel != null) {
             runCatching { jobToCancel.join() }
+        }
+
+        val stillSameGeneration = queueMutex.withLock { workerGeneration == cancelledGeneration }
+        if (!stillSameGeneration) {
+            return
         }
 
         if (!preservePartFiles && activeToCancel != null) {
@@ -389,13 +424,37 @@ class AudioDownloadManager(
     }
 
     suspend fun deleteReciterDownloads(reciteurId: Int) {
-        val keysToCancel = mutableListOf<SurahDownloadKey>()
+        var callToCancel: Call? = null
+        var deferredToAwait: CompletableDeferred<Unit>? = null
+        var summarySnapshot: ActiveDownloadsSummary? = null
+
         queueMutex.withLock {
-            pendingQueue.filterTo(keysToCancel) { it.reciteurId == reciteurId }
-            activeKey?.takeIf { it.reciteurId == reciteurId }?.let { keysToCancel.add(it) }
+            val iter = pendingQueue.iterator()
+            while (iter.hasNext()) {
+                val pending = iter.next()
+                if (pending.reciteurId == reciteurId) {
+                    iter.remove()
+                    queuedKeys.remove(pending)
+                    batchTotal = (batchTotal - 1).coerceAtLeast(batchCompleted)
+                }
+            }
+            val active = activeKey
+            if (active != null && active.reciteurId == reciteurId) {
+                cancelledKeys.add(active)
+                callToCancel = activeCall.get()
+                deferredToAwait = activeDeferred
+            }
+            if (activeKey != null || pendingQueue.isNotEmpty()) {
+                summarySnapshot = buildSummaryLocked(currentProgress = _activeSummary.value.currentProgress)
+            }
         }
-        for (key in keysToCancel) {
-            cancelSurah(key.reciteurId, key.sourateNumero)
+
+        callToCancel?.cancel()
+        deferredToAwait?.await()
+        summarySnapshot?.let { snapshot ->
+            if (snapshot.isActive) {
+                _activeSummary.update { current -> if (current.isActive) snapshot else current }
+            }
         }
 
         withContext(Dispatchers.IO) {
@@ -431,6 +490,7 @@ class AudioDownloadManager(
     }
 
     suspend fun reconcileDownloads() = withContext(Dispatchers.IO) {
+        val snapshotTimeMs = clock()
         val isIdle = queueMutex.withLock { activeKey == null && pendingQueue.isEmpty() }
 
         val referencedPaths = mutableSetOf<String>()
@@ -458,129 +518,194 @@ class AudioDownloadManager(
         downloadsRootDir.listFiles()?.forEach { entry ->
             if (entry.isDirectory) {
                 entry.listFiles()?.forEach { file ->
-                    reconcileSingleFile(file, referencedPaths, now)
+                    reconcileSingleFile(file, referencedPaths, now, snapshotTimeMs)
                 }
-                if (entry.listFiles()?.isEmpty() == true) {
-                    runCatching { entry.delete() }
+                queueMutex.withLock {
+                    if (activeKey == null && pendingQueue.isEmpty() && entry.listFiles()?.isEmpty() == true) {
+                        runCatching { entry.delete() }
+                    }
                 }
             } else {
-                reconcileSingleFile(entry, referencedPaths, now)
+                reconcileSingleFile(entry, referencedPaths, now, snapshotTimeMs)
             }
         }
     }
 
-    private fun reconcileSingleFile(
+    private suspend fun reconcileSingleFile(
         file: File,
         referencedPaths: Set<String>,
-        nowMs: Long
+        nowMs: Long,
+        snapshotTimeMs: Long
     ) {
         if (!file.isFile) return
         if (file.name.endsWith(".part")) {
             if (nowMs - file.lastModified() > STALE_PART_AGE_MS) {
-                runCatching { file.delete() }
+                queueMutex.withLock {
+                    if (activeKey == null && pendingQueue.isEmpty()) {
+                        runCatching { file.delete() }
+                    }
+                }
             }
             return
         }
+        if (file.lastModified() >= snapshotTimeMs - 1_000L) {
+            return
+        }
         if (safeCanonicalPath(file) !in referencedPaths) {
-            runCatching { file.delete() }
+            queueMutex.withLock {
+                if (activeKey == null && pendingQueue.isEmpty()) {
+                    runCatching { file.delete() }
+                }
+            }
         }
     }
 
-    private suspend fun runQueueLoop() {
+    private suspend fun runQueueLoop(generation: Long) {
+        var currentDeferred: CompletableDeferred<Unit>? = null
         try {
             while (true) {
                 val key: SurahDownloadKey = queueMutex.withLock {
-                    if (cancelAllRequested || pendingQueue.isEmpty()) {
-                        activeKey = null
-                        activeReciterId = -1
-                        currentSurahName = ""
-                        currentReciterName = ""
+                    if (generation != workerGeneration || cancelAllRequested || pendingQueue.isEmpty()) {
+                        if (generation == workerGeneration) {
+                            activeKey = null
+                            activeDeferred = null
+                            activeReciterId = -1
+                            currentSurahName = ""
+                            currentReciterName = ""
+                        }
                         return@runQueueLoop
                     }
                     val next = pendingQueue.removeFirst()
                     queuedKeys.remove(next)
+                    val deferred = CompletableDeferred<Unit>()
                     activeKey = next
+                    activeDeferred = deferred
                     activeReciterId = next.reciteurId
+                    currentDeferred = deferred
                     next
                 }
 
-                // Strict Wi-Fi-only and connectivity checks BEFORE every queued item
-                if (wifiOnlyProvider() && !networkChecker.isWifiConnected()) {
-                    handleQueueAborted(key, DownloadErrorType.WIFI_ONLY_BLOCKED)
-                    return
-                }
-                if (!networkChecker.isConnected()) {
-                    handleQueueAborted(key, DownloadErrorType.NO_INTERNET)
-                    return
-                }
-
-                val sourate = runCatching { sourateDao.getSourateById(key.sourateNumero) }.getOrNull()
-                val reciteur = runCatching { reciteurDao.getReciteurById(key.reciteurId) }.getOrNull()
-                val summary = queueMutex.withLock {
-                    currentSurahName = sourate?.nomArabe ?: ""
-                    currentReciterName = reciteur?.nom ?: ""
-                    buildSummaryLocked(currentProgress = 0f)
-                }
-                _activeSummary.value = summary
-
-                val outcome = downloadSurah(key)
-                when (outcome) {
-                    is SurahOutcome.Success -> {
-                        queueMutex.withLock {
-                            consecutiveTransientErrors = 0
-                            batchCompleted++
-                        }
-                        updateTaskState(key, SurahDownloadStatus.Downloaded(outcome.totalSizeBytes))
+                try {
+                    // Strict Wi-Fi-only and connectivity checks BEFORE every queued item
+                    if (wifiOnlyProvider() && !networkChecker.isWifiConnected()) {
+                        handleQueueAborted(key, DownloadErrorType.WIFI_ONLY_BLOCKED, generation)
+                        return
+                    }
+                    if (!networkChecker.isConnected()) {
+                        handleQueueAborted(key, DownloadErrorType.NO_INTERNET, generation)
+                        return
                     }
 
-                    is SurahOutcome.Cancelled -> {
-                        val preserve = queueMutex.withLock {
-                            cancelledKeys.remove(key)
-                            cancelAllPreservePartFiles
+                    val sourate = runCatching { sourateDao.getSourateById(key.sourateNumero) }.getOrNull()
+                    val reciteur = runCatching { reciteurDao.getReciteurById(key.reciteurId) }.getOrNull()
+                    val summary = queueMutex.withLock {
+                        if (generation != workerGeneration || cancelAllRequested) {
+                            null
+                        } else {
+                            currentSurahName = sourate?.nomArabe ?: ""
+                            currentReciterName = reciteur?.nom ?: ""
+                            buildSummaryLocked(currentProgress = 0f)
                         }
-                        if (!preserve) {
-                            deletePartFilesForSurah(key.reciteurId, key.sourateNumero)
-                        }
-                        removeTaskState(key)
+                    }
+                    if (summary != null) {
+                        _activeSummary.value = summary
                     }
 
-                    is SurahOutcome.Failure -> {
-                        updateTaskState(key, SurahDownloadStatus.Failed(outcome.errorType))
-                        _events.tryEmit(DownloadEvent.Error(key, outcome.errorType))
-
-                        val shouldStopBatch = queueMutex.withLock {
-                            if (outcome.isTransient) {
-                                consecutiveTransientErrors++
-                            } else if (outcome.errorType == DownloadErrorType.NOT_FOUND) {
-                                consecutiveTransientErrors = 0
+                    val outcome = downloadSurah(key)
+                    when (outcome) {
+                        is SurahOutcome.Success -> {
+                            val wasCancelled = queueMutex.withLock {
+                                val cancelled = isKeyCancelledLocked(key) || generation != workerGeneration
+                                cancelledKeys.remove(key)
+                                if (!cancelled) {
+                                    consecutiveTransientErrors = 0
+                                    batchCompleted++
+                                }
+                                cancelled
                             }
-                            outcome.stopQueue ||
-                                (outcome.isTransient && consecutiveTransientErrors >= MAX_CONSECUTIVE_TRANSIENT_ERRORS)
+                            if (wasCancelled) {
+                                removeTaskState(key)
+                            } else {
+                                updateTaskState(key, SurahDownloadStatus.Downloaded(outcome.totalSizeBytes))
+                            }
                         }
 
-                        if (shouldStopBatch) {
-                            clearRemainingPendingQueue()
-                            return
+                        is SurahOutcome.Cancelled -> {
+                            val preserve = queueMutex.withLock {
+                                cancelledKeys.remove(key)
+                                cancelAllPreservePartFiles
+                            }
+                            if (!preserve) {
+                                deletePartFilesForSurah(key.reciteurId, key.sourateNumero)
+                            }
+                            removeTaskState(key)
+                        }
+
+                        is SurahOutcome.Failure -> {
+                            val isCurrentGeneration = queueMutex.withLock {
+                                cancelledKeys.remove(key)
+                                generation == workerGeneration
+                            }
+                            updateTaskState(key, SurahDownloadStatus.Failed(outcome.errorType))
+                            _events.tryEmit(DownloadEvent.Error(key, outcome.errorType))
+
+                            val shouldStopBatch = queueMutex.withLock {
+                                if (generation != workerGeneration) return@withLock true
+                                if (outcome.isTransient) {
+                                    consecutiveTransientErrors++
+                                } else if (outcome.errorType == DownloadErrorType.NOT_FOUND) {
+                                    consecutiveTransientErrors = 0
+                                }
+                                outcome.stopQueue ||
+                                    (outcome.isTransient && consecutiveTransientErrors >= MAX_CONSECUTIVE_TRANSIENT_ERRORS)
+                            }
+
+                            if (shouldStopBatch) {
+                                if (isCurrentGeneration) {
+                                    clearRemainingPendingQueue()
+                                }
+                                return
+                            }
                         }
                     }
+                } finally {
+                    withContext(NonCancellable) {
+                        queueMutex.withLock {
+                            if (generation == workerGeneration) {
+                                if (activeKey == key) activeKey = null
+                                if (activeDeferred === currentDeferred) activeDeferred = null
+                            }
+                            cancelledKeys.remove(key)
+                        }
+                    }
+                    currentDeferred?.complete(Unit)
+                    currentDeferred = null
                 }
             }
         } catch (e: CancellationException) {
+            currentDeferred?.complete(Unit)
             throw e
         } finally {
-            val shouldStopService = queueMutex.withLock {
-                if (activeKey != null) {
-                    activeKey = null
+            val shouldStopService = withContext(NonCancellable) {
+                queueMutex.withLock {
+                    if (generation != workerGeneration) {
+                        false
+                    } else {
+                        activeKey = null
+                        activeDeferred = null
+                        val stillActive = pendingQueue.isNotEmpty() && !cancelAllRequested
+                        if (!stillActive) {
+                            activeReciterId = -1
+                            currentSurahName = ""
+                            currentReciterName = ""
+                            workerJob = null
+                            isWorkerRunning = false
+                        }
+                        !stillActive
+                    }
                 }
-                val stillActive = pendingQueue.isNotEmpty() && !cancelAllRequested
-                if (!stillActive) {
-                    activeReciterId = -1
-                    currentSurahName = ""
-                    currentReciterName = ""
-                    workerJob = null
-                }
-                !stillActive
             }
+            currentDeferred?.complete(Unit)
             if (shouldStopService) {
                 _activeSummary.value = ActiveDownloadsSummary()
                 serviceController.stopService()
@@ -588,10 +713,16 @@ class AudioDownloadManager(
         }
     }
 
-    private suspend fun handleQueueAborted(key: SurahDownloadKey, errorType: DownloadErrorType) {
+    private suspend fun handleQueueAborted(
+        key: SurahDownloadKey,
+        errorType: DownloadErrorType,
+        generation: Long
+    ) {
         updateTaskState(key, SurahDownloadStatus.Failed(errorType))
         _events.tryEmit(DownloadEvent.Error(key, errorType))
-        clearRemainingPendingQueue()
+        if (queueMutex.withLock { generation == workerGeneration }) {
+            clearRemainingPendingQueue()
+        }
     }
 
     private suspend fun clearRemainingPendingQueue() {
@@ -637,7 +768,6 @@ class AudioDownloadManager(
         val totalParts = parts.size
         var completedParts = 0
         var completedBytes = 0L
-        var estimatedRemainingKnownBytes = 0L
 
         updateTaskState(key, SurahDownloadStatus.Downloading(0f, 0L, 0L))
 
@@ -680,7 +810,7 @@ class AudioDownloadManager(
                             .coerceIn(0f, 1f)
                         val totalDownloaded = completedBytes + partBytes
                         val totalKnown = if (partTotal > 0L) {
-                            completedBytes + partTotal + estimatedRemainingKnownBytes
+                            completedBytes + partTotal
                         } else {
                             0L
                         }
@@ -693,7 +823,7 @@ class AudioDownloadManager(
                             )
                         )
                         _activeSummary.update { current ->
-                            current.copy(currentProgress = unifiedProgress)
+                            if (current.isActive) current.copy(currentProgress = unifiedProgress) else current
                         }
                     }
                 )
@@ -800,6 +930,11 @@ class AudioDownloadManager(
 
             val call = downloadClient.newCall(requestBuilder.build())
             activeCall.set(call)
+            if (isKeyCancelled(key)) {
+                activeCall.compareAndSet(call, null)
+                call.cancel()
+                throw PartDownloadException(DownloadErrorType.CANCELLED)
+            }
             val response = try {
                 awaitResponse(call)
             } catch (e: IOException) {
@@ -816,6 +951,10 @@ class AudioDownloadManager(
                     if (isZeroRated && (code == HTTP_FORBIDDEN || code == HTTP_GONE) && !forceRefreshDone) {
                         forceRefreshDone = true
                         val refreshed = resolveZeroRated(part.fbMessageId!!, forceRefresh = true)
+                        val newExt = resolveAudioExtension(refreshed.mimeType, refreshed.url)
+                        if (newExt != ext) {
+                            runCatching { partFile.delete() }
+                        }
                         currentUrl = refreshed.url
                         currentMimeType = refreshed.mimeType
                         knownSizeBytes = refreshed.sizeBytes
@@ -849,7 +988,8 @@ class AudioDownloadManager(
                     val bodyLength = body.contentLength()
                     val appendMode: Boolean
                     val startOffset: Long
-                    val expectedTotal: Long
+                    val authoritativeExpectedTotal: Long
+                    val progressExpectedTotal: Long
                     val remainingBytes: Long
 
                     if (code == HTTP_PARTIAL_CONTENT && useRange) {
@@ -869,20 +1009,30 @@ class AudioDownloadManager(
                         appendMode = true
                         startOffset = existingLen
                         val rangeTotal = parseTotalLengthFromContentRange(contentRange)
-                        expectedTotal = rangeTotal
-                            ?: if (bodyLength > 0L) existingLen + bodyLength else knownSizeBytes ?: -1L
+                        authoritativeExpectedTotal = rangeTotal
+                            ?: if (bodyLength > 0L) existingLen + bodyLength else -1L
+                        progressExpectedTotal = if (authoritativeExpectedTotal > 0L) {
+                            authoritativeExpectedTotal
+                        } else {
+                            knownSizeBytes ?: -1L
+                        }
                         remainingBytes = if (bodyLength > 0L) {
                             bodyLength
-                        } else if (expectedTotal > existingLen) {
-                            expectedTotal - existingLen
+                        } else if (progressExpectedTotal > existingLen) {
+                            progressExpectedTotal - existingLen
                         } else {
                             -1L
                         }
                     } else {
                         appendMode = false
                         startOffset = 0L
-                        expectedTotal = if (bodyLength > 0L) bodyLength else knownSizeBytes ?: -1L
-                        remainingBytes = if (bodyLength > 0L) bodyLength else knownSizeBytes ?: -1L
+                        authoritativeExpectedTotal = if (bodyLength > 0L) bodyLength else -1L
+                        progressExpectedTotal = if (authoritativeExpectedTotal > 0L) {
+                            authoritativeExpectedTotal
+                        } else {
+                            knownSizeBytes ?: -1L
+                        }
+                        remainingBytes = progressExpectedTotal
                     }
 
                     val requiredBytes = if (remainingBytes > 0L) {
@@ -895,7 +1045,7 @@ class AudioDownloadManager(
                     }
 
                     var writtenTotal = startOffset
-                    var lastEmitMs = 0L
+                    var lastEmitMs = monotonicNowMs()
                     val buffer = ByteArray(BUFFER_SIZE_BYTES)
                     body.byteStream().use { input ->
                         FileOutputStream(partFile, appendMode).use { output ->
@@ -908,10 +1058,10 @@ class AudioDownloadManager(
                                 if (read == -1) break
                                 output.write(buffer, 0, read)
                                 writtenTotal += read
-                                val now = clock()
+                                val now = monotonicNowMs()
                                 if (now - lastEmitMs >= PROGRESS_EMIT_INTERVAL_MS) {
                                     lastEmitMs = now
-                                    onPartProgress(writtenTotal, expectedTotal)
+                                    onPartProgress(writtenTotal, progressExpectedTotal)
                                 }
                             }
                             output.flush()
@@ -927,7 +1077,10 @@ class AudioDownloadManager(
                             isTransient = true
                         )
                     }
-                    if (expectedTotal > 0L && actualSize != expectedTotal) {
+                    if (authoritativeExpectedTotal > 0L && actualSize != authoritativeExpectedTotal) {
+                        if (actualSize > authoritativeExpectedTotal) {
+                            runCatching { partFile.delete() }
+                        }
                         throw PartDownloadException(
                             DownloadErrorType.SERVER_ERROR,
                             stopQueue = false,
@@ -936,20 +1089,52 @@ class AudioDownloadManager(
                     }
 
                     onPartProgress(actualSize, actualSize)
-                    deleteSiblingParts(reciterDir, part.sourateNumero, part.partNumber, exclude = partFile)
-                    if (finalFile.exists()) {
-                        finalFile.delete()
-                    }
-                    if (!partFile.renameTo(finalFile)) {
-                        throw PartDownloadException(
-                            DownloadErrorType.SERVER_ERROR,
-                            stopQueue = false,
-                            isTransient = true
-                        )
-                    }
+                    queueMutex.withLock {
+                        if (isKeyCancelledLocked(key)) {
+                            runCatching { partFile.delete() }
+                            throw PartDownloadException(DownloadErrorType.CANCELLED)
+                        }
+                        val latestRow = audioDao.getAudioById(part.id)
+                        if (latestRow == null ||
+                            latestRow.urlWeb != part.urlWeb ||
+                            latestRow.fbMessageId != part.fbMessageId
+                        ) {
+                            runCatching { partFile.delete() }
+                            throw PartDownloadException(DownloadErrorType.CANCELLED)
+                        }
 
-                    audioDao.updateLocalPath(part.id, finalFile.absolutePath)
-                    finalFile.length()
+                        val backupFile = File(reciterDir, "${finalFile.name}.bak")
+                        var hadExistingFinal = false
+                        if (finalFile.exists()) {
+                            if (backupFile.exists()) runCatching { backupFile.delete() }
+                            if (finalFile.renameTo(backupFile)) {
+                                hadExistingFinal = true
+                            } else {
+                                throw PartDownloadException(
+                                    DownloadErrorType.SERVER_ERROR,
+                                    stopQueue = false,
+                                    isTransient = true
+                                )
+                            }
+                        }
+                        if (!partFile.renameTo(finalFile)) {
+                            if (hadExistingFinal) {
+                                runCatching { backupFile.renameTo(finalFile) }
+                            }
+                            throw PartDownloadException(
+                                DownloadErrorType.SERVER_ERROR,
+                                stopQueue = false,
+                                isTransient = true
+                            )
+                        }
+                        if (hadExistingFinal) {
+                            runCatching { backupFile.delete() }
+                        }
+                        deleteSiblingParts(reciterDir, part.sourateNumero, part.partNumber, exclude = finalFile)
+
+                        audioDao.updateLocalPath(part.id, finalFile.absolutePath)
+                        finalFile.length()
+                    }
                 }
             } finally {
                 activeCall.compareAndSet(call, null)
@@ -1032,9 +1217,14 @@ class AudioDownloadManager(
         )
     }
 
-    private suspend fun isKeyCancelled(key: SurahDownloadKey): Boolean = queueMutex.withLock {
+    private fun isKeyCancelledLocked(key: SurahDownloadKey): Boolean =
         cancelAllRequested || key in cancelledKeys
+
+    private suspend fun isKeyCancelled(key: SurahDownloadKey): Boolean = queueMutex.withLock {
+        isKeyCancelledLocked(key)
     }
+
+    private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
 
     private fun updateTaskState(key: SurahDownloadKey, status: SurahDownloadStatus) {
         _taskStates.update { current ->

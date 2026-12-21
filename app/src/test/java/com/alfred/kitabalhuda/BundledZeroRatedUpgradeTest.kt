@@ -114,6 +114,14 @@ class BundledZeroRatedUpgradeTest {
             }
         }
 
+        override suspend fun clearLocalPathByPath(pathLocal: String) {
+            for (i in rows.indices) {
+                if (rows[i].pathLocal == pathLocal) {
+                    rows[i] = rows[i].copy(pathLocal = null)
+                }
+            }
+        }
+
         override suspend fun clearAllLocalPaths() {
             for (i in rows.indices) {
                 if (rows[i].pathLocal != null) {
@@ -129,13 +137,15 @@ class BundledZeroRatedUpgradeTest {
         override suspend fun getAudioById(audioId: Long): AudioEntity? =
             rows.firstOrNull { it.id == audioId }
 
-        override suspend fun getLocalPathByFbMessageId(fbMessageId: String): String? =
+        override suspend fun getLocalPathsByFbMessageId(fbMessageId: String): List<String> =
             rows.filter { it.fbMessageId == fbMessageId && it.pathLocal != null }
-                .minByOrNull { it.id }?.pathLocal
+                .sortedBy { it.id }
+                .mapNotNull { it.pathLocal }
 
-        override suspend fun getLocalPathByUrlWeb(urlWeb: String): String? =
+        override suspend fun getLocalPathsByUrlWeb(urlWeb: String): List<String> =
             rows.filter { it.urlWeb == urlWeb && it.pathLocal != null }
-                .minByOrNull { it.id }?.pathLocal
+                .sortedBy { it.id }
+                .mapNotNull { it.pathLocal }
 
         override suspend fun getStalePartsForSurah(
             reciteurId: Int,

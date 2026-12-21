@@ -35,13 +35,18 @@ import com.alfred.kitabalhuda.repository.AudioResolutionResult
 import com.alfred.kitabalhuda.repository.MessengerRepository
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.koin.android.ext.android.inject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 @SuppressLint("UnsafeOptInUsageError")
 @OptIn(UnstableApi::class)
@@ -53,10 +58,15 @@ class AudioPlayerService : MediaLibraryService() {
     private val audioDao: AudioDao by inject()
     private val offlineUriResolver: OfflineUriResolver by lazy {
         OfflineUriResolver(
-            lookupByFbMessageId = { messageId -> audioDao.getLocalPathByFbMessageId(messageId) },
-            lookupByUrlWeb = { urlWeb -> audioDao.getLocalPathByUrlWeb(urlWeb) }
+            lookupByFbMessageId = { messageId -> audioDao.getLocalPathsByFbMessageId(messageId) },
+            lookupByUrlWeb = { urlWeb -> audioDao.getLocalPathsByUrlWeb(urlWeb) }
         )
     }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val servedLocalPaths = ConcurrentHashMap<String, String>()
+    @Volatile
+    private var isDestroyed = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var sleepTimerRunnable: Runnable? = null
@@ -79,6 +89,21 @@ class AudioPlayerService : MediaLibraryService() {
                 .removePrefix("/")
                 .trim()
                 .takeIf { it.isNotEmpty() }
+        }
+
+        internal fun isCorruptLocalFileError(errorCode: Int): Boolean {
+            return when (errorCode) {
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+                PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> true
+                else -> false
+            }
         }
 
         internal fun toDataSourceException(result: AudioResolutionResult): DataSourceException {
@@ -127,8 +152,11 @@ class AudioPlayerService : MediaLibraryService() {
                 }
             }
             if (localPath != null) {
+                servedLocalPaths[uriString] = localPath
                 Log.d(TAG, "Serving offline local file for uri scheme=${uri.scheme}")
                 return@Factory dataSpec.buildUpon().setUri(Uri.fromFile(File(localPath))).build()
+            } else {
+                servedLocalPaths.remove(uriString)
             }
 
             if (uri.scheme == "messenger") {
@@ -205,7 +233,10 @@ class AudioPlayerService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        isDestroyed = true
         cancelSleepTimer()
+        serviceScope.cancel()
+        servedLocalPaths.clear()
         mediaSession.release()
         player.release()
         super.onDestroy()
@@ -215,41 +246,38 @@ class AudioPlayerService : MediaLibraryService() {
         val currentItem = player.currentMediaItem
         val currentUri = currentItem?.localConfiguration?.uri?.toString()
             ?: currentItem?.mediaId
-        val hadPlaybackError = player.playerError != null
-
+        val playerError = player.playerError
         val messageId = extractMessengerMessageId(currentUri)
-        if (hadPlaybackError && !currentUri.isNullOrBlank()) {
-            runBlocking {
-                withContext(Dispatchers.IO) {
-                    clearCorruptLocalFileIfNeeded(currentUri, messageId)
-                }
-            }
-        }
-        messageId?.let { messengerRepository.invalidate(it) }
-        player.prepare()
-        player.play()
-    }
+        val servedLocalPath = if (!currentUri.isNullOrBlank()) servedLocalPaths[currentUri] else null
 
-    private suspend fun clearCorruptLocalFileIfNeeded(uriString: String, messageId: String?) {
-        runCatching {
-            val localPath = if (messageId != null) {
-                audioDao.getLocalPathByFbMessageId(messageId)
-            } else {
-                audioDao.getLocalPathByUrlWeb(uriString)
-            }
-            if (!localPath.isNullOrBlank()) {
-                val file = File(localPath)
-                if (file.exists()) {
-                    file.delete()
+        if (playerError != null &&
+            !currentUri.isNullOrBlank() &&
+            servedLocalPath != null &&
+            isCorruptLocalFileError(playerError.errorCode)
+        ) {
+            servedLocalPaths.remove(currentUri, servedLocalPath)
+            messageId?.let { messengerRepository.invalidate(it) }
+            serviceScope.launch {
+                runCatching {
+                    val file = File(servedLocalPath)
+                    if (file.exists()) {
+                        file.delete()
+                    }
+                    audioDao.clearLocalPathByPath(servedLocalPath)
                 }
-                val downloaded = audioDao.getAllDownloadedAudiosDirect()
-                for (audio in downloaded) {
-                    if (audio.pathLocal == localPath) {
-                        audioDao.updateLocalPath(audio.id, null)
+                handler.post {
+                    if (!isDestroyed) {
+                        player.prepare()
+                        player.play()
                     }
                 }
             }
+            return
         }
+
+        messageId?.let { messengerRepository.invalidate(it) }
+        player.prepare()
+        player.play()
     }
 
     private fun startSleepTimer(minutes: Int) {

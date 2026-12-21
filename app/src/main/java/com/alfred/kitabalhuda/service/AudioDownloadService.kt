@@ -27,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.inject
 
 class AudioDownloadService : Service() {
@@ -38,7 +39,7 @@ class AudioDownloadService : Service() {
     private var lastSurahName: String = ""
     private var lastQueuedCount: Int = -1
     private var lastCompletedInBatch: Int = -1
-    private var hasSeenActiveSummary: Boolean = false
+    private var latestStartId: Int = 0
 
     companion object {
         private const val TAG = "AudioDownloadService"
@@ -46,6 +47,7 @@ class AudioDownloadService : Service() {
         const val CHANNEL_ID = "audio_downloads"
         const val ACTION_CANCEL_ALL = "com.alfred.kitabalhuda.action.CANCEL_ALL_DOWNLOADS"
         private const val UPDATE_THROTTLE_MS = 600L
+        private const val TIMEOUT_CANCEL_WAIT_MS = 1_500L
     }
 
     override fun onCreate() {
@@ -54,32 +56,45 @@ class AudioDownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         val currentSummary = audioDownloadManager.activeSummary.value
         val startedForeground = startForegroundSafely(buildNotification(currentSummary))
-        if (!startedForeground) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
 
         if (intent?.action == ACTION_CANCEL_ALL) {
             serviceScope.launch {
                 audioDownloadManager.cancelAll(preservePartFiles = false)
                 ServiceCompat.stopForeground(this@AudioDownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                stopSelf(startId)
+                stopSelf(latestStartId)
             }
             return START_NOT_STICKY
         }
 
-        observeSummary(startId)
+        if (!currentSummary.isActive) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        if (!startedForeground) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        observeSummary()
         return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "Data sync foreground service timed out (startId=$startId, fgsType=$fgsType); preserving .part files")
         serviceScope.launch {
-            audioDownloadManager.cancelAll(preservePartFiles = true)
-            ServiceCompat.stopForeground(this@AudioDownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
+            try {
+                withTimeoutOrNull(TIMEOUT_CANCEL_WAIT_MS) {
+                    audioDownloadManager.cancelAll(preservePartFiles = true)
+                }
+            } finally {
+                ServiceCompat.stopForeground(this@AudioDownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
         }
     }
 
@@ -91,22 +106,19 @@ class AudioDownloadService : Service() {
         super.onDestroy()
     }
 
-    private fun observeSummary(startId: Int) {
+    private fun observeSummary() {
         if (collectorJob?.isActive == true) return
         collectorJob = serviceScope.launch {
             audioDownloadManager.activeSummary.collectLatest { summary ->
                 if (!summary.isActive) {
-                    if (hasSeenActiveSummary) {
-                        ServiceCompat.stopForeground(
-                            this@AudioDownloadService,
-                            ServiceCompat.STOP_FOREGROUND_REMOVE
-                        )
-                        stopSelf(startId)
-                    }
+                    ServiceCompat.stopForeground(
+                        this@AudioDownloadService,
+                        ServiceCompat.STOP_FOREGROUND_REMOVE
+                    )
+                    stopSelf(latestStartId)
                     return@collectLatest
                 }
 
-                hasSeenActiveSummary = true
                 val now = SystemClock.elapsedRealtime()
                 val stateChanged = summary.currentSurahName != lastSurahName ||
                     summary.queuedCount != lastQueuedCount ||
