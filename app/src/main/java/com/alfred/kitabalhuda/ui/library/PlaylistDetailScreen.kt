@@ -22,23 +22,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfred.kitabalhuda.R
+import com.alfred.kitabalhuda.download.SurahDownloadKey
+import com.alfred.kitabalhuda.download.SurahDownloadStatus
 import com.alfred.kitabalhuda.ui.player.RadialAudioBars
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
 import com.alfred.kitabalhuda.ui.theme.TealAccent
@@ -70,9 +84,39 @@ fun PlaylistDetailScreen(
     onDeleteGroupClick: (PlaylistSurahGroup) -> Unit,
     onMoveGroupUpClick: (Int) -> Unit,
     onMoveGroupDownClick: (Int) -> Unit,
+    downloadedKeys: Set<SurahDownloadKey> = emptySet(),
+    taskStates: Map<SurahDownloadKey, SurahDownloadStatus> = emptyMap(),
+    isCellularForNonZeroRated: () -> Boolean = { false },
+    onDownloadPlaylistClick: () -> Unit = {},
+    onCancelPlaylistDownloadClick: () -> Unit = {},
     bottomPadding: Int = 0,
     modifier: Modifier = Modifier
 ) {
+    var showDownloadConfirmDialog by remember { mutableStateOf(false) }
+
+    val uniqueGroupKeys = remember(groups) {
+        groups.map { SurahDownloadKey(it.reciteur.id, it.sourate.numero) }.distinct()
+    }
+    val downloadedCount = remember(uniqueGroupKeys, downloadedKeys) {
+        uniqueGroupKeys.count { it in downloadedKeys }
+    }
+    val pendingDownloadCount = (uniqueGroupKeys.size - downloadedCount).coerceAtLeast(0)
+    val allDownloaded = uniqueGroupKeys.isNotEmpty() && pendingDownloadCount == 0
+
+    val activeDownloadStatuses = uniqueGroupKeys.mapNotNull { key ->
+        when (val status = taskStates[key]) {
+            is SurahDownloadStatus.Downloading -> status
+            is SurahDownloadStatus.Queued -> status
+            else -> null
+        }
+    }
+    val isPlaylistDownloading = activeDownloadStatuses.isNotEmpty()
+    val currentDownloadingProgress = activeDownloadStatuses
+        .filterIsInstance<SurahDownloadStatus.Downloading>()
+        .firstOrNull()
+        ?.progress
+        ?.coerceIn(0f, 1f)
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -106,9 +150,8 @@ fun PlaylistDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(bottom = bottomPadding.dp)
         ) {
-            // Header summary card
+            // Header summary card (stacked vertically)
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -118,49 +161,163 @@ fun PlaylistDetailScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(18.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = playlistName,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = TealAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val countText = "${groups.size.toArabicIndic()} ${stringResource(id = R.string.tracks_count)}"
-                        Text(
-                            text = countText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GoldPrimary
-                        )
+                    Text(
+                        text = playlistName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TealAccent,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val countText = buildString {
+                        append("${groups.size.toArabicIndic()} ${stringResource(id = R.string.tracks_count)}")
+                        if (downloadedCount > 0 && uniqueGroupKeys.isNotEmpty()) {
+                            append(" • ${downloadedCount.toArabicIndic()}/${uniqueGroupKeys.size.toArabicIndic()} ${stringResource(id = R.string.downloaded_badge)}")
+                        }
                     }
+                    Text(
+                        text = countText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GoldPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
                     if (groups.isNotEmpty()) {
-                        Button(
-                            onClick = onPlayAllClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = TealAccent,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            shape = RoundedCornerShape(16.dp)
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(id = R.string.play_all),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Button(
+                                onClick = onPlayAllClick,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = TealAccent,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(id = R.string.play_all),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            when {
+                                isPlaylistDownloading -> {
+                                    OutlinedButton(
+                                        onClick = onCancelPlaylistDownloadClick,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(id = R.string.download_cancel),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.error,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                allDownloaded -> {
+                                    OutlinedButton(
+                                        onClick = {},
+                                        enabled = false,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = TealAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(id = R.string.downloaded_all_badge),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = TealAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                else -> {
+                                    OutlinedButton(
+                                        onClick = { showDownloadConfirmDialog = true },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CloudDownload,
+                                            contentDescription = null,
+                                            tint = TealAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(id = R.string.download_playlist),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = TealAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isPlaylistDownloading) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (currentDownloadingProgress != null) {
+                                LinearProgressIndicator(
+                                    progress = { currentDownloadingProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp)),
+                                    color = TealAccent,
+                                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp)),
+                                    color = TealAccent,
+                                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+                                )
+                            }
                         }
                     }
                 }
@@ -171,7 +328,7 @@ fun PlaylistDetailScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
+                        .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = (bottomPadding + 32).dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -193,17 +350,27 @@ fun PlaylistDetailScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 8.dp,
+                        end = 16.dp,
+                        bottom = (bottomPadding + 16).dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     itemsIndexed(groups, key = { _, group -> group.stableKey }) { index, group ->
                         val isCurrentPlaying = group.matchesMediaId(currentPlayingMediaId)
+                        val downloadKey = SurahDownloadKey(group.reciteur.id, group.sourate.numero)
+                        val isDownloaded = downloadKey in downloadedKeys
+                        val taskStatus = taskStates[downloadKey]
 
                         PlaylistSurahCard(
                             group = group,
                             index = index,
                             isCurrentlyPlaying = isCurrentPlaying,
                             isAudioPlaying = isAudioPlaying,
+                            isDownloaded = isDownloaded,
+                            taskStatus = taskStatus,
                             canMoveUp = index > 0,
                             canMoveDown = index < groups.size - 1,
                             onClick = { onGroupClick(group) },
@@ -216,6 +383,61 @@ fun PlaylistDetailScreen(
             }
         }
     }
+
+    if (showDownloadConfirmDialog) {
+        val showCellularWarning = isCellularForNonZeroRated()
+        val baseMessage = stringResource(
+            id = R.string.download_playlist_confirm_message,
+            pendingDownloadCount.toArabicIndic()
+        )
+        val fullMessage = if (showCellularWarning) {
+            baseMessage + "\n\n" + stringResource(id = R.string.download_playlist_confirm_cellular_warning)
+        } else {
+            baseMessage
+        }
+
+        AlertDialog(
+            onDismissRequest = { showDownloadConfirmDialog = false },
+            title = {
+                Text(
+                    text = stringResource(id = R.string.download_playlist_confirm_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = fullMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDownloadConfirmDialog = false
+                        onDownloadPlaylistClick()
+                    }
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.download_confirm_button),
+                        color = TealAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloadConfirmDialog = false }) {
+                    Text(
+                        text = stringResource(id = R.string.cancel),
+                        color = TextSecondary
+                    )
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
 }
 
 @Composable
@@ -224,6 +446,8 @@ private fun PlaylistSurahCard(
     index: Int,
     isCurrentlyPlaying: Boolean,
     isAudioPlaying: Boolean,
+    isDownloaded: Boolean,
+    taskStatus: SurahDownloadStatus?,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onClick: () -> Unit,
@@ -231,6 +455,9 @@ private fun PlaylistSurahCard(
     onMoveUpClick: () -> Unit,
     onMoveDownClick: () -> Unit
 ) {
+    val isDownloadingOrQueued = taskStatus is SurahDownloadStatus.Downloading ||
+        taskStatus is SurahDownloadStatus.Queued
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -300,13 +527,32 @@ private fun PlaylistSurahCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 val versesCount = "${group.sourate.nombreVersets.toArabicIndic()} ${stringResource(id = R.string.ayahs_count)}"
-                Text(
-                    text = "${group.reciteur.nom} • $versesCount",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${group.reciteur.nom} • $versesCount",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isDownloadingOrQueued) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.8.dp,
+                            color = TealAccent
+                        )
+                    } else if (isDownloaded) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = stringResource(id = R.string.downloaded_badge),
+                            tint = TealAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
             }
 
             // Reorder actions (Up / Down)
@@ -318,7 +564,7 @@ private fun PlaylistSurahCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowUp,
-                            contentDescription = "تحريك لأعلى",
+                            contentDescription = stringResource(id = R.string.move_up),
                             tint = TextSecondary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -331,7 +577,7 @@ private fun PlaylistSurahCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "تحريك لأسفل",
+                            contentDescription = stringResource(id = R.string.move_down),
                             tint = TextSecondary,
                             modifier = Modifier.size(20.dp)
                         )

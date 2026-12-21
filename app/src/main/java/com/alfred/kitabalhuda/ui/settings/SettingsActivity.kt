@@ -7,11 +7,13 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.alfred.kitabalhuda.R
+import com.alfred.kitabalhuda.download.AudioDownloadManager
 import com.alfred.kitabalhuda.repository.CatalogSyncRepository
 import com.alfred.kitabalhuda.repository.CatalogSyncResult
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
@@ -21,6 +23,7 @@ import org.koin.android.ext.android.inject
 class SettingsActivity : ComponentActivity() {
 
     private val catalogSyncRepository: CatalogSyncRepository by inject()
+    private val audioDownloadManager: AudioDownloadManager by inject()
     private var isSyncingCatalog by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +31,8 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             KitabAlHudaTheme {
+                val totalDownloadedBytes by audioDownloadManager.totalDownloadedBytes.collectAsState(initial = 0L)
+
                 SettingsScreen(
                     onBackClick = { finish() },
                     onNavigateToAbout = {
@@ -55,10 +60,17 @@ class SettingsActivity : ComponentActivity() {
                                 Toast.makeText(appContext, messageRes, Toast.LENGTH_SHORT).show()
                             }
                         }
+                    },
+                    totalDownloadedBytes = totalDownloadedBytes,
+                    onClearDownloadsClick = {
+                        val appContext = applicationContext
+                        lifecycleScope.launch {
+                            audioDownloadManager.deleteAllDownloads()
+                            Toast.makeText(appContext, R.string.download_deleted_toast, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 )
             }
         }
     }
 }
-

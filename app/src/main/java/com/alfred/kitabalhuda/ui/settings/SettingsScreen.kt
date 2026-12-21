@@ -13,16 +13,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,6 +38,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,10 +62,11 @@ import androidx.compose.ui.unit.dp
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
 import com.alfred.kitabalhuda.ui.theme.TealAccent
-import com.alfred.kitabalhuda.ui.theme.TextPrimary
 import com.alfred.kitabalhuda.ui.theme.TextSecondary
+import com.alfred.kitabalhuda.ui.theme.TextTertiary
 import com.alfred.kitabalhuda.utils.DigitHelper
 import com.alfred.kitabalhuda.utils.PreferenceManager
+import com.alfred.kitabalhuda.utils.formatFileSizeArabic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,7 +75,9 @@ fun SettingsScreen(
     onNavigateToAbout: () -> Unit,
     onNavigateToPrivacy: () -> Unit,
     isSyncingCatalog: Boolean = false,
-    onSyncCatalogClick: () -> Unit = {}
+    onSyncCatalogClick: () -> Unit = {},
+    totalDownloadedBytes: Long = 0L,
+    onClearDownloadsClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -78,9 +87,13 @@ fun SettingsScreen(
     var currentSpeed by remember {
         mutableFloatStateOf(PreferenceManager.getPlaybackSpeed(context))
     }
+    var wifiOnly by remember {
+        mutableStateOf(PreferenceManager.isDownloadWifiOnlyEnabled(context))
+    }
 
     var showNumberStyleDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
+    var showClearDownloadsDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -175,6 +188,95 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            // Section: Downloads & Storage
+            SettingsGroupHeader(title = stringResource(id = R.string.settings_downloads_section))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = wifiOnly,
+                                role = Role.Switch,
+                                onValueChange = { enabled ->
+                                    wifiOnly = enabled
+                                    PreferenceManager.setDownloadWifiOnlyEnabled(context, enabled)
+                                }
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Wifi,
+                                contentDescription = null,
+                                tint = TealAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(id = R.string.download_wifi_only_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(id = R.string.download_wifi_only_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = wifiOnly,
+                            onCheckedChange = null,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = TealAccent,
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+
+                    val hasDownloads = totalDownloadedBytes > 0L
+                    val formattedSize = if (hasDownloads) {
+                        stringResource(
+                            id = R.string.download_total_storage,
+                            totalDownloadedBytes.formatFileSizeArabic()
+                        )
+                    } else {
+                        stringResource(id = R.string.download_storage_empty)
+                    }
+                    SettingsRow(
+                        icon = Icons.Default.DeleteSweep,
+                        title = stringResource(id = R.string.settings_clear_downloads_title),
+                        subtitle = formattedSize,
+                        enabled = hasDownloads,
+                        iconTint = if (hasDownloads) MaterialTheme.colorScheme.error else TextTertiary,
+                        onClick = { showClearDownloadsDialog = true }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             // Section: About & Privacy
             SettingsGroupHeader(title = stringResource(id = R.string.settings))
 
@@ -209,6 +311,54 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
         }
+    }
+
+    // Clear All Downloads Confirmation Dialog
+    if (showClearDownloadsDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDownloadsDialog = false },
+            title = {
+                Text(
+                    text = stringResource(id = R.string.download_delete_all_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        id = R.string.download_delete_all_message,
+                        totalDownloadedBytes.formatFileSizeArabic()
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDownloadsDialog = false
+                        onClearDownloadsClick()
+                    }
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDownloadsDialog = false }) {
+                    Text(
+                        text = stringResource(id = R.string.cancel),
+                        color = TealAccent
+                    )
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(16.dp)
+        )
     }
 
     // Number Style Dialog
@@ -364,12 +514,14 @@ private fun SettingsRow(
     title: String,
     subtitle: String,
     isLoading: Boolean = false,
+    enabled: Boolean = true,
+    iconTint: Color = TealAccent,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !isLoading, onClick = onClick)
+            .clickable(enabled = enabled && !isLoading, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -381,7 +533,7 @@ private fun SettingsRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = TealAccent,
+                tint = if (enabled) iconTint else TextTertiary,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
@@ -389,13 +541,13 @@ private fun SettingsRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else TextTertiary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = if (enabled) TextSecondary else TextTertiary
                 )
             }
         }
@@ -409,7 +561,7 @@ private fun SettingsRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = TextSecondary,
+                tint = if (enabled) TextSecondary else TextTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
