@@ -1,46 +1,98 @@
 package com.alfred.kitabalhuda.ui.quran
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.alfred.kitabalhuda.R
+import com.alfred.kitabalhuda.database.dao.AudioDao
+import com.alfred.kitabalhuda.database.entity.SourateEntity
+import com.alfred.kitabalhuda.download.AudioDownloadManager
+import com.alfred.kitabalhuda.download.DownloadErrorType
+import com.alfred.kitabalhuda.download.DownloadEvent
+import com.alfred.kitabalhuda.download.EnqueueResult
+import com.alfred.kitabalhuda.download.SurahDownloadKey
+import com.alfred.kitabalhuda.download.SurahDownloadStatus
+import com.alfred.kitabalhuda.download.groupDownloadedRecords
+import com.alfred.kitabalhuda.repository.ReciteurRepository
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
 import com.alfred.kitabalhuda.utils.ReciterPreferences
+import com.alfred.kitabalhuda.utils.toArabicIndic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
+import java.io.File
 
 class QuranFragment : Fragment() {
 
     private val viewModel: SourateViewModel by viewModel()
     private val playerViewModel: PlayerViewModel by activityViewModel()
+    private val audioDownloadManager: AudioDownloadManager by inject()
+    private val audioDao: AudioDao by inject()
+    private val reciteurRepository: ReciteurRepository by inject()
 
-    private var availableSurahNumbersState by mutableStateOf<Set<Int>>(emptySet())
+    private var selectedReciterIdState by mutableStateOf(-1)
     private var selectedReciterNameState by mutableStateOf("")
+    private var selectedReciterIsZeroRatedState by mutableStateOf(false)
+    private var isAvailableLoadedState by mutableStateOf(false)
+    private var availableSurahNumbersState by mutableStateOf<Set<Int>>(emptySet())
+    private var downloadedSurahNumbersState by mutableStateOf<Set<Int>>(emptySet())
+
+    private val selectedReciterIdFlow = MutableStateFlow(-1)
+    private val allPartsCountByKeyFlow = MutableStateFlow<Map<SurahDownloadKey, Int>>(emptyMap())
+    private var loadReciterJob: Job? = null
+
+    private var pendingAfterNotificationPermission: (() -> Unit)? = null
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        val action = pendingAfterNotificationPermission
+        pendingAfterNotificationPermission = null
+        action?.invoke()
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        selectedReciterNameState = ReciterPreferences.getSelectedReciterName(requireContext())
-        updateAvailableSurahs()
-        setupFragmentResultListeners()
+        val ctx = requireContext()
+        val initialReciterId = ReciterPreferences.getSelectedReciterId(ctx)
+        selectedReciterIdState = initialReciterId
+        selectedReciterNameState = ReciterPreferences.getSelectedReciterName(ctx)
+        selectedReciterIdFlow.value = initialReciterId
+        loadReciterData(initialReciterId, resetBeforeLoad = true)
 
-        return ComposeView(requireContext()).apply {
+        return ComposeView(ctx).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 KitabAlHudaTheme {
@@ -48,6 +100,8 @@ class QuranFragment : Fragment() {
                     val searchQuery by viewModel.searchQuery.observeAsState("")
                     val filterType by viewModel.filterType.observeAsState("ALL")
                     val playerUiState by playerViewModel.playerUiState.observeAsState(PlayerUiState.Idle)
+                    val taskStates by audioDownloadManager.taskStates.collectAsState()
+                    val activeSummary by audioDownloadManager.activeSummary.collectAsState()
 
                     val currentPlayingSurah = when (val s = playerUiState) {
                         is PlayerUiState.Playing -> s.surahNumber
@@ -55,7 +109,7 @@ class QuranFragment : Fragment() {
                         else -> -1
                     }
                     val isAudioPlaying = playerUiState is PlayerUiState.Playing
-                    val bottomPadding = if (playerUiState !is PlayerUiState.Idle) 64 else 0
+                    val bottomPadding = if (playerUiState !is PlayerUiState.Idle) 80 else 0
 
                     QuranScreen(
                         sourates = sourates,
@@ -63,23 +117,38 @@ class QuranFragment : Fragment() {
                         onSearchQueryChange = { viewModel.searchQuery.value = it },
                         selectedFilter = filterType,
                         onFilterSelected = { viewModel.filterType.value = it },
+                        selectedReciterId = selectedReciterIdState,
                         selectedReciterName = selectedReciterNameState,
                         onReciterChipClick = {
                             val sheet = ReciterSelectionBottomSheet.newInstance(requestKey = REQUEST_CHANGE_DEFAULT_RECITER)
                             sheet.show(parentFragmentManager, ReciterSelectionBottomSheet.TAG)
                         },
+                        isAvailableLoaded = isAvailableLoadedState,
                         availableSurahNumbers = availableSurahNumbersState,
+                        downloadedSurahNumbers = downloadedSurahNumbersState,
+                        taskStates = taskStates,
+                        activeSummary = activeSummary,
                         currentPlayingSurahNumber = currentPlayingSurah,
                         isAudioPlaying = isAudioPlaying,
+                        onDownloadAllClick = { showDownloadAllConfirmationDialog() },
+                        onCancelAllDownloadsClick = {
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                audioDownloadManager.cancelAll()
+                            }
+                        },
+                        onSurahDownloadClick = { sourate, status ->
+                            handleSurahDownloadAction(sourate, status)
+                        },
                         onSurahClick = { sourate ->
-                            lifecycleScope.launch {
-                                val selectedReciterId = ReciterPreferences.getSelectedReciterId(requireContext())
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                val ctxSafe = context ?: return@launch
+                                val selectedReciterId = ReciterPreferences.getSelectedReciterId(ctxSafe)
                                 val audioExists = viewModel.hasAudioForSurah(selectedReciterId, sourate.numero)
                                 if (audioExists) {
-                                    Toast.makeText(context, getString(R.string.playing_surah, sourate.nomArabe), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctxSafe, getString(R.string.playing_surah, sourate.nomArabe), Toast.LENGTH_SHORT).show()
                                     playerViewModel.playSurah(sourate.numero)
                                 } else {
-                                    AlertDialog.Builder(requireContext())
+                                    AlertDialog.Builder(ctxSafe)
                                         .setTitle(R.string.surah_unavailable_title)
                                         .setMessage(getString(R.string.surah_unavailable_message, getString(R.string.reciter_default_name)))
                                         .setPositiveButton(getString(R.string.listen_with_reciter, getString(R.string.reciter_default_name))) { _, _ ->
@@ -89,21 +158,22 @@ class QuranFragment : Fragment() {
                                                 getString(R.string.reciter_default_name)
                                             )
                                         }
-                                        .setNegativeButton("إلغاء", null)
+                                        .setNegativeButton(R.string.cancel, null)
                                         .show()
                                 }
                             }
                         },
                         onOptionsClick = { sourate ->
-                            lifecycleScope.launch {
-                                val selectedReciterId = ReciterPreferences.getSelectedReciterId(requireContext())
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                val ctxSafe = context ?: return@launch
+                                val selectedReciterId = ReciterPreferences.getSelectedReciterId(ctxSafe)
                                 val audioParts = viewModel.getAudioPartsForSurah(selectedReciterId, sourate.numero)
                                 if (audioParts.isNotEmpty()) {
                                     val sheet = com.alfred.kitabalhuda.ui.library.AddToPlaylistBottomSheet
                                         .newInstance(audioParts.map { it.id })
                                     sheet.show(parentFragmentManager, com.alfred.kitabalhuda.ui.library.AddToPlaylistBottomSheet.TAG)
                                 } else {
-                                    Toast.makeText(context, getString(R.string.audio_not_found), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctxSafe, getString(R.string.audio_not_found), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
@@ -122,26 +192,272 @@ class QuranFragment : Fragment() {
         }
     }
 
-    private fun updateAvailableSurahs() {
-        lifecycleScope.launch {
-            val reciterId = ReciterPreferences.getSelectedReciterId(requireContext())
-            availableSurahNumbersState = viewModel.getAvailableSurahNumbers(reciterId)
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        setupFragmentResultListeners()
+        observeDownloadsAndEvents()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshSelectedReciterFromPrefs()
+    }
+
+    private fun refreshSelectedReciterFromPrefs() {
+        val ctx = context ?: return
+        val newId = ReciterPreferences.getSelectedReciterId(ctx)
+        val newName = ReciterPreferences.getSelectedReciterName(ctx)
+        val idChanged = newId != selectedReciterIdState
+        selectedReciterIdState = newId
+        selectedReciterNameState = newName
+        selectedReciterIdFlow.value = newId
+        if (idChanged || (!isAvailableLoadedState && loadReciterJob?.isActive != true)) {
+            loadReciterData(newId, resetBeforeLoad = idChanged)
         }
+    }
+
+    private fun loadReciterData(reciterId: Int, resetBeforeLoad: Boolean) {
+        if (resetBeforeLoad) {
+            isAvailableLoadedState = false
+            availableSurahNumbersState = emptySet()
+            selectedReciterIsZeroRatedState = false
+            downloadedSurahNumbersState = emptySet()
+            allPartsCountByKeyFlow.value = emptyMap()
+        }
+        loadReciterJob?.cancel()
+        loadReciterJob = lifecycleScope.launch {
+            val (audios, reciteur) = withContext(Dispatchers.IO) {
+                audioDao.getAudiosByReciteurDirect(reciterId) to reciteurRepository.getReciteurById(reciterId)
+            }
+            if (reciterId != selectedReciterIdState) return@launch
+            val partsMap = audios
+                .groupBy { SurahDownloadKey(reciterId, it.sourateNumero) }
+                .mapValues { it.value.size }
+            allPartsCountByKeyFlow.value = partsMap
+            availableSurahNumbersState = audios.map { it.sourateNumero }.toSet()
+            selectedReciterIsZeroRatedState = reciteur?.isZeroRated == true
+            isAvailableLoadedState = true
+        }
+    }
+
+    private fun observeDownloadsAndEvents() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    combine(
+                        audioDao.getDownloadedTracks(),
+                        selectedReciterIdFlow,
+                        allPartsCountByKeyFlow
+                    ) { records, reciterId, partsCounts ->
+                        if (reciterId <= 0) return@combine emptySet()
+                        val reciterRecords = records.filter { it.audio.reciteurId == reciterId }
+                        val groups = groupDownloadedRecords(
+                            records = reciterRecords,
+                            fileSizeProvider = { path ->
+                                val f = File(path)
+                                if (f.isFile) f.length() else 0L
+                            },
+                            allPartsCountByKey = partsCounts.ifEmpty { null }
+                        )
+                        groups.firstOrNull()?.surahs?.map { it.sourate.numero }?.toSet() ?: emptySet()
+                    }
+                        .flowOn(Dispatchers.IO)
+                        .collect { downloadedSurahs ->
+                            downloadedSurahNumbersState = downloadedSurahs
+                        }
+                }
+
+                launch {
+                    audioDownloadManager.events.collect { event ->
+                        if (event is DownloadEvent.Error) {
+                            val resId = mapDownloadErrorRes(event.errorType) ?: return@collect
+                            context?.let { ctx ->
+                                Toast.makeText(ctx, ctx.getString(resId), Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleSurahDownloadAction(sourate: SourateEntity, status: SurahDownloadStatus) {
+        val reciterId = selectedReciterIdState
+        if (reciterId <= 0) return
+        when (status) {
+            is SurahDownloadStatus.Idle,
+            is SurahDownloadStatus.Failed -> {
+                requestNotificationPermissionAndRun {
+                    enqueueSurahDownload(reciterId, sourate.numero)
+                }
+            }
+
+            is SurahDownloadStatus.Queued,
+            is SurahDownloadStatus.Downloading -> {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    audioDownloadManager.cancelSurah(reciterId, sourate.numero)
+                }
+            }
+
+            is SurahDownloadStatus.Downloaded -> {
+                val ctx = context ?: return
+                AlertDialog.Builder(ctx)
+                    .setTitle(R.string.download_delete_surah_title)
+                    .setMessage(
+                        getString(
+                            R.string.download_delete_surah_message,
+                            sourate.nomArabe,
+                            selectedReciterNameState
+                        )
+                    )
+                    .setPositiveButton(R.string.delete) { _, _ ->
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            audioDownloadManager.deleteSurahDownload(reciterId, sourate.numero)
+                            context?.let { safeCtx ->
+                                Toast.makeText(safeCtx, R.string.download_deleted_toast, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showDownloadAllConfirmationDialog() {
+        val ctx = context ?: return
+        if (!isAvailableLoadedState || availableSurahNumbersState.isEmpty()) return
+        val remainingCount = availableSurahNumbersState.count { it !in downloadedSurahNumbersState }
+        if (remainingCount <= 0) {
+            Toast.makeText(ctx, R.string.download_already_all_downloaded, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val reciterId = selectedReciterIdState
+        val baseMessage = getString(
+            R.string.download_all_confirm_message,
+            remainingCount.toArabicIndic(),
+            selectedReciterNameState
+        )
+        val message = if (!selectedReciterIsZeroRatedState && audioDownloadManager.isCellularConnection()) {
+            "$baseMessage\n\n${getString(R.string.download_all_confirm_cellular_warning)}"
+        } else {
+            baseMessage
+        }
+
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.download_all_confirm_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.download_confirm_button) { _, _ ->
+                requestNotificationPermissionAndRun {
+                    enqueueReciterDownload(reciterId)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun enqueueSurahDownload(reciterId: Int, sourateNumero: Int) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = audioDownloadManager.enqueueSurah(reciterId, sourateNumero)
+            val ctx = context ?: return@launch
+            when (result) {
+                is EnqueueResult.Started -> {
+                    if (result.count > 0) {
+                        Toast.makeText(ctx, R.string.download_started_toast, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                EnqueueResult.AlreadyDownloaded -> {
+                    Toast.makeText(ctx, R.string.downloaded_badge, Toast.LENGTH_SHORT).show()
+                }
+                EnqueueResult.BlockedByWifiOnly -> {
+                    Toast.makeText(ctx, R.string.download_error_wifi_only, Toast.LENGTH_LONG).show()
+                }
+                EnqueueResult.NoInternet -> {
+                    Toast.makeText(ctx, R.string.download_error_no_internet, Toast.LENGTH_LONG).show()
+                }
+                EnqueueResult.NothingToDownload -> {
+                    Toast.makeText(ctx, R.string.download_error_not_found, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun enqueueReciterDownload(reciterId: Int) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = audioDownloadManager.enqueueReciter(reciterId)
+            val ctx = context ?: return@launch
+            when (result) {
+                is EnqueueResult.Started -> {
+                    if (result.count > 0) {
+                        Toast.makeText(
+                            ctx,
+                            getString(R.string.download_batch_started_toast, result.count.toArabicIndic()),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                EnqueueResult.AlreadyDownloaded -> {
+                    Toast.makeText(ctx, R.string.download_already_all_downloaded, Toast.LENGTH_SHORT).show()
+                }
+                EnqueueResult.BlockedByWifiOnly -> {
+                    Toast.makeText(ctx, R.string.download_error_wifi_only, Toast.LENGTH_LONG).show()
+                }
+                EnqueueResult.NoInternet -> {
+                    Toast.makeText(ctx, R.string.download_error_no_internet, Toast.LENGTH_LONG).show()
+                }
+                EnqueueResult.NothingToDownload -> {
+                    Toast.makeText(ctx, R.string.download_error_not_found, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionAndRun(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val ctx = context ?: return
+            val granted = ContextCompat.checkSelfPermission(
+                ctx,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            val prefs = ctx.getSharedPreferences(PREFS_DOWNLOAD_UI, Context.MODE_PRIVATE)
+            if (!granted && !prefs.getBoolean(KEY_NOTIF_PROMPTED, false)) {
+                prefs.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply()
+                pendingAfterNotificationPermission = action
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        action()
+    }
+
+    private fun mapDownloadErrorRes(errorType: DownloadErrorType): Int? = when (errorType) {
+        DownloadErrorType.NO_INTERNET -> R.string.download_error_no_internet
+        DownloadErrorType.WIFI_ONLY_BLOCKED -> R.string.download_error_wifi_only
+        DownloadErrorType.AUTH_EXPIRED -> R.string.download_error_auth_expired
+        DownloadErrorType.NOT_FOUND -> R.string.download_error_not_found
+        DownloadErrorType.STORAGE_FULL -> R.string.download_error_storage_full
+        DownloadErrorType.SERVER_ERROR -> R.string.download_error_server
+        DownloadErrorType.CANCELLED -> null
     }
 
     private fun setupFragmentResultListeners() {
         parentFragmentManager.setFragmentResultListener(
             REQUEST_CHANGE_DEFAULT_RECITER,
-            this
+            viewLifecycleOwner
         ) { _, bundle ->
+            val reciterId = bundle.getInt(ReciterSelectionBottomSheet.RESULT_RECITER_ID, -1)
             val name = bundle.getString(ReciterSelectionBottomSheet.RESULT_RECITER_NAME) ?: return@setFragmentResultListener
+            val resolvedId = if (reciterId > 0) reciterId else ReciterPreferences.getSelectedReciterId(requireContext())
+            selectedReciterIdState = resolvedId
             selectedReciterNameState = name
-            updateAvailableSurahs()
+            selectedReciterIdFlow.value = resolvedId
+            loadReciterData(resolvedId, resetBeforeLoad = true)
         }
 
         parentFragmentManager.setFragmentResultListener(
             REQUEST_PLAY_SURAH_WITH_RECITER,
-            this
+            viewLifecycleOwner
         ) { _, bundle ->
             val reciterId = bundle.getInt(ReciterSelectionBottomSheet.RESULT_RECITER_ID)
             val reciterName = bundle.getString(ReciterSelectionBottomSheet.RESULT_RECITER_NAME) ?: return@setFragmentResultListener
@@ -158,5 +474,7 @@ class QuranFragment : Fragment() {
     companion object {
         private const val REQUEST_CHANGE_DEFAULT_RECITER = "changeDefaultReciterRequest"
         private const val REQUEST_PLAY_SURAH_WITH_RECITER = "playSurahWithReciterRequest"
+        private const val PREFS_DOWNLOAD_UI = "kitab_download_ui"
+        private const val KEY_NOTIF_PROMPTED = "post_notifications_requested"
     }
 }

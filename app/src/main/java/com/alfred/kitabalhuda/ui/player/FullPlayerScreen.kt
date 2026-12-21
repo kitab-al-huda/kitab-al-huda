@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alfred.kitabalhuda.R
+import com.alfred.kitabalhuda.download.SurahDownloadStatus
 import com.alfred.kitabalhuda.ui.theme.GoldLight
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
 import com.alfred.kitabalhuda.ui.theme.TealAccent
@@ -75,6 +79,7 @@ import com.alfred.kitabalhuda.ui.theme.TextPrimary
 import com.alfred.kitabalhuda.ui.theme.TextSecondary
 import com.alfred.kitabalhuda.ui.theme.TextTertiary
 import com.alfred.kitabalhuda.utils.formatDurationArabic
+import com.alfred.kitabalhuda.utils.formatPercentArabic
 
 @Composable
 fun FullPlayerScreen(
@@ -92,6 +97,9 @@ fun FullPlayerScreen(
     onCollapse: () -> Unit,
     onRetry: () -> Unit = onTogglePlay,
     isSleepTimerActive: Boolean = false,
+    downloadStatus: SurahDownloadStatus = SurahDownloadStatus.Idle,
+    isDownloadEnabled: Boolean = false,
+    onDownloadClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isPlaying = uiState is PlayerUiState.Playing
@@ -438,23 +446,146 @@ fun FullPlayerScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Bottom Actions: Sleep Timer
-            FilledTonalButton(
-                onClick = onSleepTimerClick,
-                shape = RoundedCornerShape(20.dp)
+            // Bottom Actions: Sleep Timer & Download (native RTL)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Bedtime,
-                    contentDescription = null,
-                    tint = if (isSleepTimerActive) GoldPrimary else TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(id = R.string.sleep_timer),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isSleepTimerActive) GoldPrimary else MaterialTheme.colorScheme.onSurface
-                )
+                FilledTonalButton(
+                    onClick = onSleepTimerClick,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(20.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bedtime,
+                        contentDescription = null,
+                        tint = if (isSleepTimerActive) GoldPrimary else TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(id = R.string.sleep_timer),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSleepTimerActive) GoldPrimary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = onDownloadClick,
+                    enabled = isDownloadEnabled,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(20.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    when (downloadStatus) {
+                        is SurahDownloadStatus.Idle -> {
+                            Icon(
+                                imageVector = Icons.Default.CloudDownload,
+                                contentDescription = null,
+                                tint = if (isDownloadEnabled) TealAccent else TextTertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(id = R.string.download_surah),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isDownloadEnabled) MaterialTheme.colorScheme.onSurface else TextTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        is SurahDownloadStatus.Queued -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = TealAccent,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(id = R.string.download_queued),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        is SurahDownloadStatus.Downloading -> {
+                            val safeProgress = downloadStatus.progress.coerceIn(0f, 1f)
+                            val showDeterminate = downloadStatus.totalBytes > 0L || safeProgress > 0f
+                            if (showDeterminate) {
+                                CircularProgressIndicator(
+                                    progress = { safeProgress },
+                                    modifier = Modifier.size(16.dp),
+                                    color = TealAccent,
+                                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = TealAccent,
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            val label = if (showDeterminate) {
+                                stringResource(
+                                    id = R.string.downloading_progress,
+                                    (safeProgress * 100f).toInt().formatPercentArabic()
+                                )
+                            } else {
+                                stringResource(id = R.string.downloading_short)
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        is SurahDownloadStatus.Downloaded -> {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = TealAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(id = R.string.downloaded_badge),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TealAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        is SurahDownloadStatus.Failed -> {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(id = R.string.download_retry),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
