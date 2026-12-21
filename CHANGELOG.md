@@ -7,6 +7,22 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.3.0] — 2026-12-21
+
+### Added
+- **Offline Audio Downloads (« التحميلات »)**: Download individual surahs (from the vertical 3-dots `⋮` menu on `QuranScreen` or inside `FullPlayerScreen`), entire reciters (« تحميل الكل »), and entire playlists (« تحميل القائمة ») for both zero-rated (`بدون رصيد`) and classic (`mp3quran.net`) reciters. Stored in private app storage (`filesDir/downloads`), excluded from Auto Backup, with zero new Gradle dependencies and Room `AppDatabase` v8 unchanged.
+- **Background Download Engine & Android 14–15 Service**: Added sequential FIFO `AudioDownloadManager` with atomic `.part` writes, HTTP `Range` resume & `416` recovery, `Accept-Encoding: identity`, HTTP 403/410 zero-rated CDN auto-refresh, dual `StatFs` free-space checks, `NET_CAPABILITY_INTERNET`-only checks (compatible with social-only SIM plans), bidirectional startup `reconcileDownloads()`, and `AudioDownloadService` (`FOREGROUND_SERVICE_DATA_SYNC`, `START_NOT_STICKY`, API 35 `onTimeout` handling).
+- **Local-First Offline Media3 Playback**: Added `OfflineUriResolver` inside `AudioPlayerService`'s `ResolvingDataSource` for instant offline playback (even in Airplane Mode) while keeping canonical `mediaId`s intact, plus `PlayerViewModel.playDownloadedSurahs()`.
+- **Library Downloads Tab & Strict Wi-Fi-Only Setting**: Replaced the placeholder « التحميلات » tab with expandable reciter groups (`بدون رصيد` badges, Arabic storage sizes, offline playback, and delete confirmations), active downloads banner, and `rememberSaveable` tab state. Added a dedicated **« التحميلات والتخزين »** section in `SettingsScreen` with a strict **« التحميل عبر الواي فاي فقط »** toggle (blocks both classic and zero-rated reciters on cellular when enabled) and reactive storage cleanup.
+- **Redesigned Vector App Icon**: Replaced the launcher icon with a code-first VectorDrawable XML design (open Quran, recitation soundwaves, and teal diamond on deep emerald), including Android 13+ Material You monochrome support.
+- **Unit Test Coverage**: Added 18 new unit tests (`DownloadManagerTest`, `PlayerOfflineResolutionTest`, extended `PlayerErrorMapperTest`), bringing the suite to 138 unit tests total.
+
+### Fixed
+- **First-Launch Availability & Revelation Badge**: Fixed the race in `QuranFragment` by observing `audioDao.getAudiosByReciteur()` reactively via `flatMapLatest`, refreshed reciter state when `FullPlayerFragment` closes, and fixed the `"Meccan"` revelation badge display (`مكية`).
+- **Download & Playback Reliability**: Restricted local-file deletion on retry strictly to corrupt/parsing/decoding errors (`isCorruptLocalFileError` + `servedLocalPaths` + `clearLocalPathByPath`), eliminated foreground-service/notification and delete/download race conditions (`workerGeneration`, `activeDeferred`, `.bak` safe rename), separated authoritative HTTP lengths from advisory Graph API sizes to prevent `416` loops, moved `totalDownloadedBytes` I/O to `Dispatchers.IO`, centralized error toasts in `MainActivity`, and unified `POST_NOTIFICATIONS` prompting across all download entry points.
+
+---
+
 ## [2.2.0] — 2026-12-19
 
 ### Added

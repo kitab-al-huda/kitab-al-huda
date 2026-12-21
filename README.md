@@ -1,7 +1,7 @@
 # 🌟 Kitab al-Huda (كتاب الهدى)
 
 [![Download](https://img.shields.io/github/v/release/kitab-al-huda/kitab-al-huda?label=Download&color=C5A059)](https://github.com/kitab-al-huda/kitab-al-huda/releases/latest)
-![Version](https://img.shields.io/badge/version-2.2.0-00897B)
+![Version](https://img.shields.io/badge/version-2.3.0-00897B)
 
 **Kitab al-Huda** is a premium, modern Islamic Android application designed to provide seamless access to Quran recitations, daily Hadiths, and personal spiritual management. Built using cutting-edge Android development practices, it features a beautiful Material 3 design, a robust local persistence layer, and a highly innovative data-saving streaming architecture.
 
@@ -40,7 +40,7 @@ To bridge this digital divide and make sacred knowledge accessible to everyone, 
 * **🎧 Premium Audio Player**: Powered by **Jetpack Media3**, featuring a full-screen player, a persistent mini-player, background playback, system media session integration, resilient zero-rated streaming with automatic CDN link self-healing, and explicit Arabic retry controls.
 * **💤 Sleep Timer**: Automatically stop audio playback after a set duration.
 * **🕌 Discover Dashboard**: Personalized home screen with dynamic Islamic greetings, daily Hadith of the day cards, and featured reciters.
-* **📚 My Library**: Fully featured personal playlists (create, edit, reorder, delete) and listening history persistent across app sessions.
+* **📚 My Library & Offline Downloads (« التحميلات »)**: Personal playlists (create, edit, reorder, delete), listening history, and full offline audio downloads (per-surah via the `⋮` menu or full player, entire reciter, or playlist) with local-first Media3 playback, reciter-grouped storage management, and a strict **Wi-Fi only** toggle for both zero-rated and classic reciters.
 * **🌐 Arabic RTL Interface**: Full Arabic interface with native RTL layout support, Android 15 Edge-to-Edge display, and customizable numeral styles (Arabic-Indic / Western).
 * **🔒 Obfuscated Security**: Cryptographically secured API endpoints and tokens using custom AES-256 multi-part decryption keys.
 
