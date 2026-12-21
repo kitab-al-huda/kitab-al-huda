@@ -8,8 +8,8 @@ import java.io.File
  * to remote streaming (`messenger://` resolution or direct HTTP(S) URL).
  */
 class OfflineUriResolver(
-    private val lookupByFbMessageId: suspend (String) -> String?,
-    private val lookupByUrlWeb: suspend (String) -> String?,
+    private val lookupByFbMessageId: suspend (String) -> List<String>,
+    private val lookupByUrlWeb: suspend (String) -> List<String>,
     private val fileValidator: (String) -> Boolean = { path ->
         val file = File(path)
         file.isFile && file.length() > 0L
@@ -19,7 +19,7 @@ class OfflineUriResolver(
     suspend fun resolveLocalPath(uriString: String?): String? {
         if (uriString.isNullOrBlank()) return null
 
-        val candidatePath = try {
+        val candidatePaths = try {
             val messageId = AudioPlayerService.extractMessengerMessageId(uriString)
             if (messageId != null) {
                 lookupByFbMessageId(messageId)
@@ -28,7 +28,7 @@ class OfflineUriResolver(
             ) {
                 lookupByUrlWeb(uriString)
             } else {
-                null
+                emptyList()
             }
         } catch (e: CancellationException) {
             throw e
@@ -36,11 +36,15 @@ class OfflineUriResolver(
             return null
         }
 
-        if (candidatePath.isNullOrBlank()) return null
-        return try {
-            if (fileValidator(candidatePath)) candidatePath else null
-        } catch (_: Exception) {
-            null
+        for (candidatePath in candidatePaths) {
+            if (candidatePath.isBlank()) continue
+            val isValid = try {
+                fileValidator(candidatePath)
+            } catch (_: Exception) {
+                false
+            }
+            if (isValid) return candidatePath
         }
+        return null
     }
 }

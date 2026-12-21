@@ -169,6 +169,14 @@ class CatalogSyncRepositoryTest {
             }
         }
 
+        override suspend fun clearLocalPathByPath(pathLocal: String) {
+            for ((id, audio) in store.entries.toList()) {
+                if (audio.pathLocal == pathLocal) {
+                    store[id] = audio.copy(pathLocal = null)
+                }
+            }
+        }
+
         override suspend fun clearAllLocalPaths() {
             for ((id, audio) in store.entries.toList()) {
                 if (audio.pathLocal != null) {
@@ -183,13 +191,15 @@ class CatalogSyncRepositoryTest {
 
         override suspend fun getAudioById(audioId: Long): AudioEntity? = store[audioId]
 
-        override suspend fun getLocalPathByFbMessageId(fbMessageId: String): String? =
+        override suspend fun getLocalPathsByFbMessageId(fbMessageId: String): List<String> =
             store.values.filter { it.fbMessageId == fbMessageId && it.pathLocal != null }
-                .minByOrNull { it.id }?.pathLocal
+                .sortedBy { it.id }
+                .mapNotNull { it.pathLocal }
 
-        override suspend fun getLocalPathByUrlWeb(urlWeb: String): String? =
+        override suspend fun getLocalPathsByUrlWeb(urlWeb: String): List<String> =
             store.values.filter { it.urlWeb == urlWeb && it.pathLocal != null }
-                .minByOrNull { it.id }?.pathLocal
+                .sortedBy { it.id }
+                .mapNotNull { it.pathLocal }
 
         override suspend fun getStalePartsForSurah(
             reciteurId: Int,

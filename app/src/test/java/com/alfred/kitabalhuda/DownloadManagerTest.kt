@@ -187,6 +187,10 @@ class DownloadManagerTest {
             }
         }
 
+        override suspend fun clearLocalPathByPath(pathLocal: String) {
+            stateFlow.value = rows().map { if (it.pathLocal == pathLocal) it.copy(pathLocal = null) else it }
+        }
+
         override suspend fun clearAllLocalPaths() {
             stateFlow.value = rows().map { if (it.pathLocal != null) it.copy(pathLocal = null) else it }
         }
@@ -198,11 +202,15 @@ class DownloadManagerTest {
         override suspend fun getAudioById(audioId: Long): AudioEntity? =
             rows().firstOrNull { it.id == audioId }
 
-        override suspend fun getLocalPathByFbMessageId(fbMessageId: String): String? =
-            rows().filter { it.fbMessageId == fbMessageId && it.pathLocal != null }.minByOrNull { it.id }?.pathLocal
+        override suspend fun getLocalPathsByFbMessageId(fbMessageId: String): List<String> =
+            rows().filter { it.fbMessageId == fbMessageId && it.pathLocal != null }
+                .sortedBy { it.id }
+                .mapNotNull { it.pathLocal }
 
-        override suspend fun getLocalPathByUrlWeb(urlWeb: String): String? =
-            rows().filter { it.urlWeb == urlWeb && it.pathLocal != null }.minByOrNull { it.id }?.pathLocal
+        override suspend fun getLocalPathsByUrlWeb(urlWeb: String): List<String> =
+            rows().filter { it.urlWeb == urlWeb && it.pathLocal != null }
+                .sortedBy { it.id }
+                .mapNotNull { it.pathLocal }
 
         override suspend fun getStalePartsForSurah(reciteurId: Int, sourateNumero: Int, maxPartNumber: Int): List<AudioEntity> =
             rows().filter { it.reciteurId == reciteurId && it.sourateNumero == sourateNumero && it.partNumber > maxPartNumber }
@@ -753,7 +761,14 @@ class DownloadManagerTest {
         val r1Dir = File(downloadsDir, "r_1").apply { mkdirs() }
         val validFile = File(r1Dir, "s_1_p_1.mp3").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
         val zeroByteFile = File(r1Dir, "s_2_p_1.mp3").apply { writeBytes(ByteArray(0)) }
-        val orphanFile = File(r1Dir, "s_99_p_1.mp3").apply { writeBytes(byteArrayOf(5, 6)) }
+        val orphanFile = File(r1Dir, "s_99_p_1.mp3").apply {
+            writeBytes(byteArrayOf(5, 6))
+            setLastModified(now - 5_000L)
+        }
+        val freshUnreferencedFile = File(r1Dir, "s_98_p_1.mp3").apply {
+            writeBytes(byteArrayOf(11, 12))
+            setLastModified(now - 500L)
+        }
         val stalePart = File(r1Dir, "s_3_p_1.mp3.part").apply {
             writeBytes(byteArrayOf(7, 8))
             setLastModified(now - AudioDownloadManager.STALE_PART_AGE_MS - 1_000L)
@@ -783,6 +798,7 @@ class DownloadManagerTest {
         assertTrue(validFile.exists())
         assertFalse(zeroByteFile.exists())
         assertFalse(orphanFile.exists())
+        assertTrue(freshUnreferencedFile.exists())
         assertFalse(stalePart.exists())
         assertTrue(freshPart.exists())
     }
@@ -846,5 +862,184 @@ class DownloadManagerTest {
         assertEquals("2.5 م.ب", (2L * 1024 * 1024 + 512 * 1024).formatFileSizeArabic())
         assertEquals("45%", 45.formatPercentArabic())
         assertEquals("100%", 100.formatPercentArabic())
+    }
+
+    @Test
+    fun chunkedZeroRatedDownload_succeedsDespiteAdvisorySizeMismatchWithout416Loop() = runBlocking {
+        val payload = "transcoded-chunked-audio-bytes-12345".toByteArray()
+        val advisoryWrongSize = payload.size.toLong() + 500L
+        val httpCalls = AtomicInteger(0)
+
+        val fbApi = FakeFacebookApi {
+            retrofit2.Response.success(
+                AttachmentResponse(
+                    AttachmentWrapper(
+                        listOf(
+                            AttachmentData(
+                                mimeType = "audio/mp4",
+                                size = advisoryWrongSize,
+                                videoData = VideoData("https://cdn.fb.test/chunked"),
+                                fileUrl = null
+                            )
+                        )
+                    )
+                )
+            )
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                httpCalls.incrementAndGet()
+                val req = chain.request()
+                assertNull("Should not loop with Range retry", req.header("Range"))
+                buildHttpResponse(
+                    request = req,
+                    code = 200,
+                    contentType = "audio/mp4",
+                    streamOverride = ByteArrayInputStream(payload),
+                    contentLengthOverride = -1L
+                )
+            }
+            .build()
+
+        val sourates = mapOf(1 to makeSourate(1))
+        val reciters = mapOf(1 to makeReciter(1, isZeroRated = true))
+        val audio = AudioEntity(20L, 1, 1, 50_000L, "messenger://mid_chunked", null, "mid_chunked", 1)
+        val audioDao = InMemoryAudioDao(listOf(audio), sourates, reciters)
+        val manager = createManager(
+            audioDao = audioDao,
+            sourates = sourates,
+            reciters = reciters,
+            httpClient = client,
+            messengerRepository = MessengerRepository(fbApi, { "tok" })
+        )
+
+        assertEquals(EnqueueResult.Started(1), manager.enqueueSurah(1, 1))
+        awaitIdle(manager)
+
+        assertEquals(1, httpCalls.get())
+        val updated = audioDao.getAudioById(20L)!!
+        assertNotNull(updated.pathLocal)
+        val finalFile = File(updated.pathLocal!!)
+        assertTrue(finalFile.isFile)
+        assertEquals(payload.toList(), finalFile.readBytes().toList())
+        assertEquals(
+            SurahDownloadStatus.Downloaded(payload.size.toLong()),
+            manager.taskStates.value[SurahDownloadKey(1, 1)]
+        )
+    }
+
+    @Test
+    fun enqueueKeys_fastFinishDoesNotLeaveActiveSummaryStuck() = runBlocking {
+        val sourates = mapOf(1 to makeSourate(1))
+        val reciters = mapOf(2 to makeReciter(2, isZeroRated = false))
+        val audio = AudioEntity(30L, 2, 1, 1000L, "https://cdn.example.com/001.mp3", null, null, 1)
+        val audioDao = InMemoryAudioDao(listOf(audio), sourates, reciters)
+        val net = FakeNetworkChecker(connected = true, wifi = true)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain -> buildHttpResponse(chain.request(), 200, byteArrayOf(1, 2, 3)) }
+            .build()
+
+        // Use an Unconfined scope and drop network inside startService() so runQueueLoop
+        // finishes synchronously inside enqueueKeys() before enqueueSurah() returns.
+        val immediateScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var managerRef: AudioDownloadManager? = null
+            var sawActiveAtStart = false
+            val serviceCtrl = object : DownloadServiceController {
+                val starts = AtomicInteger(0)
+                val stops = AtomicInteger(0)
+                override fun startService() {
+                    starts.incrementAndGet()
+                    sawActiveAtStart = managerRef?.activeSummary?.value?.isActive == true
+                    net.connected = false
+                }
+
+                override fun stopService() {
+                    stops.incrementAndGet()
+                }
+            }
+            val manager = AudioDownloadManager(
+                downloadsRootDir = downloadsDir,
+                audioDao = audioDao,
+                sourateDao = FakeSourateDao(sourates),
+                reciteurDao = FakeReciteurDao(reciters),
+                playlistDao = FakePlaylistDao(),
+                messengerRepository = MessengerRepository(
+                    apiService = FakeFacebookApi { throw AssertionError("Unexpected FB call") },
+                    accessTokenProvider = { "tok" }
+                ),
+                baseOkHttpClient = client,
+                networkChecker = net,
+                serviceController = serviceCtrl,
+                wifiOnlyProvider = { false },
+                freeSpaceProvider = { 200_000_000L },
+                scope = immediateScope
+            )
+            managerRef = manager
+
+            assertEquals(EnqueueResult.Started(1), manager.enqueueSurah(2, 1))
+            assertTrue(sawActiveAtStart)
+            assertFalse("Fast-finished download must not leave activeSummary.isActive == true", manager.activeSummary.value.isActive)
+            assertEquals(
+                SurahDownloadStatus.Failed(DownloadErrorType.NO_INTERNET),
+                manager.taskStates.value[SurahDownloadKey(2, 1)]
+            )
+            assertTrue(serviceCtrl.starts.get() >= 1)
+            assertTrue(serviceCtrl.stops.get() >= 1)
+        } finally {
+            immediateScope.cancel()
+        }
+    }
+
+    @Test
+    fun deleteSurahDownload_duringActiveDownloadDoesNotResurrectFileOrDbPath() = runBlocking {
+        val sourates = mapOf(1 to makeSourate(1))
+        val reciters = mapOf(2 to makeReciter(2, isZeroRated = false))
+        val audio = AudioEntity(40L, 2, 1, 1000L, "https://cdn.example.com/001.mp3", null, null, 1)
+        val audioDao = InMemoryAudioDao(listOf(audio), sourates, reciters)
+
+        val startedLatch = CountDownLatch(1)
+        val allowFinishLatch = CountDownLatch(1)
+        val payload = ByteArray(512) { 7 }
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val stream = object : InputStream() {
+                    private var idx = 0
+                    override fun read(): Int {
+                        if (idx == 0) {
+                            startedLatch.countDown()
+                            allowFinishLatch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                        }
+                        return if (idx < payload.size) payload[idx++].toInt() and 0xFF else -1
+                    }
+                }
+                buildHttpResponse(
+                    chain.request(),
+                    200,
+                    streamOverride = stream,
+                    contentLengthOverride = payload.size.toLong()
+                )
+            }
+            .build()
+
+        val manager = createManager(audioDao, sourates, reciters, client)
+        assertEquals(EnqueueResult.Started(1), manager.enqueueSurah(2, 1))
+        assertTrue(startedLatch.await(3, java.util.concurrent.TimeUnit.SECONDS))
+
+        // Kick off deleteSurahDownload while download is mid-stream, then let stream return remaining bytes
+        val deleteJob = launch(Dispatchers.IO) {
+            manager.deleteSurahDownload(2, 1)
+        }
+        delay(30L)
+        allowFinishLatch.countDown()
+        deleteJob.join()
+        awaitIdle(manager)
+
+        assertNull("DB pathLocal must stay null after deleteSurahDownload", audioDao.getAudioById(40L)?.pathLocal)
+        assertNull("Task state must not be resurrected to Downloaded", manager.taskStates.value[SurahDownloadKey(2, 1)])
+        val reciterDir = File(downloadsDir, "r_2")
+        val remainingFiles = reciterDir.listFiles()?.toList().orEmpty()
+        assertTrue("Expected no resurrected files, found $remainingFiles", remainingFiles.isEmpty())
     }
 }

@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private val playerViewModel: PlayerViewModel by viewModel()
     private val dialogManager: DialogManager by inject()
     private val audioDownloadManager: AudioDownloadManager by inject()
+    private var activeDownloadErrorToast: Toast? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -102,7 +103,10 @@ class MainActivity : AppCompatActivity() {
                 audioDownloadManager.events.collect { event ->
                     if (event is DownloadEvent.Error) {
                         event.errorType.toMessageRes()?.let { resId ->
-                            Toast.makeText(this@MainActivity, resId, Toast.LENGTH_LONG).show()
+                            activeDownloadErrorToast?.cancel()
+                            activeDownloadErrorToast = Toast.makeText(this@MainActivity, resId, Toast.LENGTH_LONG).also {
+                                it.show()
+                            }
                         }
                     }
                 }
