@@ -12,15 +12,10 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.alfred.kitabalhuda.R
-import com.alfred.kitabalhuda.download.DownloadEvent
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.theme.KitabAlHudaTheme
-import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -116,23 +111,6 @@ class LibraryFragment : Fragment() {
                         },
                         bottomPadding = bottomPadding
                     )
-                }
-            }
-        }
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                downloadsViewModel.events.collect { event ->
-                    when (event) {
-                        is DownloadEvent.Error -> {
-                            event.errorType.toMessageRes()?.let { msgRes ->
-                                Toast.makeText(requireContext(), msgRes, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
                 }
             }
         }

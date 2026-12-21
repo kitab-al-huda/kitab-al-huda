@@ -1,18 +1,24 @@
 package com.alfred.kitabalhuda
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.findNavController
 import kotlinx.coroutines.launch
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import com.alfred.kitabalhuda.databinding.ActivityMainBinding
+import com.alfred.kitabalhuda.download.AudioDownloadManager
+import com.alfred.kitabalhuda.download.DownloadEvent
+import com.alfred.kitabalhuda.download.toMessageRes
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.utils.DialogManager
@@ -25,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val playerViewModel: PlayerViewModel by viewModel()
     private val dialogManager: DialogManager by inject()
+    private val audioDownloadManager: AudioDownloadManager by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -87,6 +94,19 @@ class MainActivity : AppCompatActivity() {
         // Afficher les dialogs distants si nécessaire
         lifecycleScope.launch {
             dialogManager.showIfNeeded(this@MainActivity)
+        }
+
+        // Centraliser les erreurs de téléchargement en un seul toast (évite les doublons)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                audioDownloadManager.events.collect { event ->
+                    if (event is DownloadEvent.Error) {
+                        event.errorType.toMessageRes()?.let { resId ->
+                            Toast.makeText(this@MainActivity, resId, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
         }
     }
 }

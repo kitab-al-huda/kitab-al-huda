@@ -162,15 +162,15 @@ class AudioDownloadManager(
         networkChecker.isConnected() && !networkChecker.isWifiConnected()
 
     suspend fun enqueueSurah(reciteurId: Int, sourateNumero: Int): EnqueueResult {
-        val parts = withContext(Dispatchers.IO) {
-            audioDao.getAudioPartsForSurah(reciteurId, sourateNumero)
-        }
-        if (parts.isEmpty()) return EnqueueResult.NothingToDownload
-
         val key = SurahDownloadKey(reciteurId, sourateNumero)
-        if (isSurahFullyDownloaded(parts)) {
-            val totalSize = parts.sumOf { fileLength(it.pathLocal) }
-            updateTaskState(key, SurahDownloadStatus.Downloaded(totalSize))
+        val alreadyDownloadedSize: Long? = withContext(Dispatchers.IO) {
+            val parts = audioDao.getAudioPartsForSurah(reciteurId, sourateNumero)
+            if (parts.isEmpty()) return@withContext -1L
+            if (isSurahFullyDownloaded(parts)) parts.sumOf { fileLength(it.pathLocal) } else null
+        }
+        if (alreadyDownloadedSize == -1L) return EnqueueResult.NothingToDownload
+        if (alreadyDownloadedSize != null) {
+            updateTaskState(key, SurahDownloadStatus.Downloaded(alreadyDownloadedSize))
             return EnqueueResult.AlreadyDownloaded
         }
 
@@ -179,21 +179,26 @@ class AudioDownloadManager(
     }
 
     suspend fun enqueueReciter(reciteurId: Int): EnqueueResult {
-        val allAudios = withContext(Dispatchers.IO) {
-            audioDao.getAudiosByReciteurDirect(reciteurId)
-        }
-        if (allAudios.isEmpty()) return EnqueueResult.NothingToDownload
+        val (hasAudios, alreadyDownloaded, missingKeys) = withContext(Dispatchers.IO) {
+            val allAudios = audioDao.getAudiosByReciteurDirect(reciteurId)
+            if (allAudios.isEmpty()) return@withContext Triple(false, emptyList<Pair<SurahDownloadKey, Long>>(), emptyList<SurahDownloadKey>())
 
-        val missingKeys = mutableListOf<SurahDownloadKey>()
-        val grouped = allAudios.groupBy { it.sourateNumero }.toSortedMap()
-        for ((sourateNumero, parts) in grouped) {
-            val key = SurahDownloadKey(reciteurId, sourateNumero)
-            if (isSurahFullyDownloaded(parts)) {
-                val totalSize = parts.sumOf { fileLength(it.pathLocal) }
-                updateTaskState(key, SurahDownloadStatus.Downloaded(totalSize))
-            } else {
-                missingKeys.add(key)
+            val downloaded = mutableListOf<Pair<SurahDownloadKey, Long>>()
+            val missing = mutableListOf<SurahDownloadKey>()
+            val grouped = allAudios.groupBy { it.sourateNumero }.toSortedMap()
+            for ((sourateNumero, parts) in grouped) {
+                val key = SurahDownloadKey(reciteurId, sourateNumero)
+                if (isSurahFullyDownloaded(parts)) {
+                    downloaded.add(key to parts.sumOf { fileLength(it.pathLocal) })
+                } else {
+                    missing.add(key)
+                }
             }
+            Triple(true, downloaded, missing)
+        }
+        if (!hasAudios) return EnqueueResult.NothingToDownload
+        for ((key, totalSize) in alreadyDownloaded) {
+            updateTaskState(key, SurahDownloadStatus.Downloaded(totalSize))
         }
         if (missingKeys.isEmpty()) return EnqueueResult.AlreadyDownloaded
 
@@ -643,6 +648,22 @@ class AudioDownloadManager(
                 completedParts++
                 completedBytes += partLen
                 continue
+            }
+
+            // Re-check strict Wi-Fi-only and connectivity before each part of a multi-part surah
+            if (wifiOnlyProvider() && !networkChecker.isWifiConnected()) {
+                return SurahOutcome.Failure(
+                    errorType = DownloadErrorType.WIFI_ONLY_BLOCKED,
+                    stopQueue = true,
+                    isTransient = false
+                )
+            }
+            if (!networkChecker.isConnected()) {
+                return SurahOutcome.Failure(
+                    errorType = DownloadErrorType.NO_INTERNET,
+                    stopQueue = true,
+                    isTransient = false
+                )
             }
 
             try {

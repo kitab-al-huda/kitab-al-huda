@@ -1,13 +1,10 @@
 package com.alfred.kitabalhuda.ui.library
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.dao.AudioDao
 import com.alfred.kitabalhuda.download.ActiveDownloadsSummary
 import com.alfred.kitabalhuda.download.AudioDownloadManager
-import com.alfred.kitabalhuda.download.DownloadErrorType
 import com.alfred.kitabalhuda.download.DownloadEvent
 import com.alfred.kitabalhuda.download.DownloadedReciterGroup
 import com.alfred.kitabalhuda.download.SurahDownloadKey
@@ -104,15 +101,4 @@ class DownloadsViewModel(
             audioDownloadManager.deleteAllDownloads()
         }
     }
-}
-
-@StringRes
-internal fun DownloadErrorType.toMessageRes(): Int? = when (this) {
-    DownloadErrorType.NO_INTERNET -> R.string.download_error_no_internet
-    DownloadErrorType.WIFI_ONLY_BLOCKED -> R.string.download_error_wifi_only
-    DownloadErrorType.AUTH_EXPIRED -> R.string.download_error_auth_expired
-    DownloadErrorType.NOT_FOUND -> R.string.download_error_not_found
-    DownloadErrorType.STORAGE_FULL -> R.string.download_error_storage_full
-    DownloadErrorType.SERVER_ERROR -> R.string.download_error_server
-    DownloadErrorType.CANCELLED -> null
 }

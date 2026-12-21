@@ -31,10 +31,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -42,6 +45,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -55,13 +60,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -567,107 +574,173 @@ private fun SurahItemCard(
                 }
                 val verses = "${sourate.nombreVersets.toArabicIndic()} ${stringResource(id = R.string.ayahs_count)}"
 
-                Text(
-                    text = if (isAvailable) "$place • $verses" else stringResource(id = R.string.surah_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isAvailable) TextSecondary else MaterialTheme.colorScheme.error,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isAvailable) "$place • $verses" else stringResource(id = R.string.surah_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isAvailable) TextSecondary else MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
 
-            if (isAvailable && isAvailableLoaded) {
-                val queuedCd = stringResource(id = R.string.download_cd_queued)
-                IconButton(
-                    onClick = onDownloadClick,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .then(
-                            if (downloadStatus is SurahDownloadStatus.Queued) {
-                                Modifier.semantics { contentDescription = queuedCd }
-                            } else {
-                                Modifier
+                    if (isAvailable && isAvailableLoaded) {
+                        when (downloadStatus) {
+                            is SurahDownloadStatus.Downloaded -> {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = stringResource(id = R.string.downloaded_badge),
+                                    tint = TealAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
                             }
-                        )
-                ) {
-                    when (downloadStatus) {
-                        is SurahDownloadStatus.Idle -> {
-                            Icon(
-                                imageVector = Icons.Default.CloudDownload,
-                                contentDescription = stringResource(id = R.string.download_cd_idle),
-                                tint = TextSecondary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
 
-                        is SurahDownloadStatus.Queued -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = TealAccent,
-                                strokeWidth = 2.dp
-                            )
-                        }
+                            is SurahDownloadStatus.Queued -> {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(12.dp),
+                                    color = TealAccent,
+                                    strokeWidth = 1.5.dp
+                                )
+                            }
 
-                        is SurahDownloadStatus.Downloading -> {
-                            val safeProgress = downloadStatus.progress.coerceIn(0f, 1f)
-                            Box(contentAlignment = Alignment.Center) {
+                            is SurahDownloadStatus.Downloading -> {
+                                val safeProgress = downloadStatus.progress.coerceIn(0f, 1f)
+                                Spacer(modifier = Modifier.width(6.dp))
                                 if (downloadStatus.totalBytes > 0L || safeProgress > 0f) {
                                     CircularProgressIndicator(
                                         progress = { safeProgress },
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(12.dp),
                                         color = TealAccent,
                                         trackColor = MaterialTheme.colorScheme.outlineVariant,
-                                        strokeWidth = 2.5.dp
+                                        strokeWidth = 1.5.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = (safeProgress * 100f).toInt().formatPercentArabic(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TealAccent,
+                                        maxLines = 1
                                     )
                                 } else {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(12.dp),
                                         color = TealAccent,
-                                        strokeWidth = 2.5.dp
+                                        strokeWidth = 1.5.dp
                                     )
                                 }
+                            }
+
+                            is SurahDownloadStatus.Failed -> {
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(id = R.string.download_cd_downloading),
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(12.dp)
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = stringResource(id = R.string.download_cd_failed),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
-                        }
 
-                        is SurahDownloadStatus.Downloaded -> {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = stringResource(id = R.string.download_cd_downloaded),
-                                tint = TealAccent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        is SurahDownloadStatus.Failed -> {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(id = R.string.download_cd_failed),
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            is SurahDownloadStatus.Idle -> Unit
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.width(4.dp))
             }
 
-            // Options (3 dots) button
-            IconButton(
-                onClick = onOptionsClick,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = stringResource(id = R.string.options),
-                    tint = TextSecondary
-                )
+            // Options (3 vertical dots) menu containing Add to Playlist & Download action
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(id = R.string.options),
+                        tint = TextSecondary
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(id = R.string.add_to_playlist),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                contentDescription = null,
+                                tint = TealAccent
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOptionsClick()
+                        }
+                    )
+
+                    if (isAvailable && isAvailableLoaded) {
+                        val (labelRes, icon, tint) = when (downloadStatus) {
+                            is SurahDownloadStatus.Idle -> Triple(
+                                R.string.download_surah,
+                                Icons.Default.CloudDownload,
+                                TealAccent
+                            )
+                            is SurahDownloadStatus.Queued,
+                            is SurahDownloadStatus.Downloading -> Triple(
+                                R.string.download_cancel,
+                                Icons.Default.Close,
+                                MaterialTheme.colorScheme.error
+                            )
+                            is SurahDownloadStatus.Downloaded -> Triple(
+                                R.string.download_delete,
+                                Icons.Default.Delete,
+                                MaterialTheme.colorScheme.error
+                            )
+                            is SurahDownloadStatus.Failed -> Triple(
+                                R.string.download_retry,
+                                Icons.Default.Refresh,
+                                TealAccent
+                            )
+                        }
+                        val textColor = if (downloadStatus is SurahDownloadStatus.Queued ||
+                            downloadStatus is SurahDownloadStatus.Downloading ||
+                            downloadStatus is SurahDownloadStatus.Downloaded
+                        ) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(id = labelRes),
+                                    color = textColor
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = tint
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDownloadClick()
+                            }
+                        )
+                    }
+                }
             }
         }
     }

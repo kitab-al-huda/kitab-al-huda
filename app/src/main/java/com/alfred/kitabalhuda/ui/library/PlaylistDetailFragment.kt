@@ -1,8 +1,6 @@
 package com.alfred.kitabalhuda.ui.library
 
 import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -16,15 +14,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.dao.AudioDao
 import com.alfred.kitabalhuda.download.AudioDownloadManager
-import com.alfred.kitabalhuda.download.DownloadEvent
+import com.alfred.kitabalhuda.download.DownloadNotificationPermissionHelper
 import com.alfred.kitabalhuda.download.EnqueueResult
 import com.alfred.kitabalhuda.download.SurahDownloadKey
 import com.alfred.kitabalhuda.download.SurahDownloadStatus
@@ -203,28 +198,10 @@ class PlaylistDetailFragment : Fragment() {
         }
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                audioDownloadManager.events.collect { event ->
-                    when (event) {
-                        is DownloadEvent.Error -> {
-                            event.errorType.toMessageRes()?.let { msgRes ->
-                                Toast.makeText(requireContext(), msgRes, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private fun requestNotificationPermissionAndDownload() {
         val ctx = context ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (DownloadNotificationPermissionHelper.shouldRequestPermission(ctx)) {
+            DownloadNotificationPermissionHelper.markPrompted(ctx)
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             startPlaylistDownload()

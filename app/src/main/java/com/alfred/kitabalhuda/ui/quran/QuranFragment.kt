@@ -1,9 +1,6 @@
 package com.alfred.kitabalhuda.ui.quran
 
 import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -18,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -27,8 +23,7 @@ import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.dao.AudioDao
 import com.alfred.kitabalhuda.database.entity.SourateEntity
 import com.alfred.kitabalhuda.download.AudioDownloadManager
-import com.alfred.kitabalhuda.download.DownloadErrorType
-import com.alfred.kitabalhuda.download.DownloadEvent
+import com.alfred.kitabalhuda.download.DownloadNotificationPermissionHelper
 import com.alfred.kitabalhuda.download.EnqueueResult
 import com.alfred.kitabalhuda.download.SurahDownloadKey
 import com.alfred.kitabalhuda.download.SurahDownloadStatus
@@ -243,40 +238,27 @@ class QuranFragment : Fragment() {
     private fun observeDownloadsAndEvents() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    combine(
-                        audioDao.getDownloadedTracks(),
-                        selectedReciterIdFlow,
-                        allPartsCountByKeyFlow
-                    ) { records, reciterId, partsCounts ->
-                        if (reciterId <= 0) return@combine emptySet()
-                        val reciterRecords = records.filter { it.audio.reciteurId == reciterId }
-                        val groups = groupDownloadedRecords(
-                            records = reciterRecords,
-                            fileSizeProvider = { path ->
-                                val f = File(path)
-                                if (f.isFile) f.length() else 0L
-                            },
-                            allPartsCountByKey = partsCounts.ifEmpty { null }
-                        )
-                        groups.firstOrNull()?.surahs?.map { it.sourate.numero }?.toSet() ?: emptySet()
-                    }
-                        .flowOn(Dispatchers.IO)
-                        .collect { downloadedSurahs ->
-                            downloadedSurahNumbersState = downloadedSurahs
-                        }
+                combine(
+                    audioDao.getDownloadedTracks(),
+                    selectedReciterIdFlow,
+                    allPartsCountByKeyFlow
+                ) { records, reciterId, partsCounts ->
+                    if (reciterId <= 0) return@combine emptySet()
+                    val reciterRecords = records.filter { it.audio.reciteurId == reciterId }
+                    val groups = groupDownloadedRecords(
+                        records = reciterRecords,
+                        fileSizeProvider = { path ->
+                            val f = File(path)
+                            if (f.isFile) f.length() else 0L
+                        },
+                        allPartsCountByKey = partsCounts.ifEmpty { null }
+                    )
+                    groups.firstOrNull()?.surahs?.map { it.sourate.numero }?.toSet() ?: emptySet()
                 }
-
-                launch {
-                    audioDownloadManager.events.collect { event ->
-                        if (event is DownloadEvent.Error) {
-                            val resId = mapDownloadErrorRes(event.errorType) ?: return@collect
-                            context?.let { ctx ->
-                                Toast.makeText(ctx, ctx.getString(resId), Toast.LENGTH_LONG).show()
-                            }
-                        }
+                    .flowOn(Dispatchers.IO)
+                    .collect { downloadedSurahs ->
+                        downloadedSurahNumbersState = downloadedSurahs
                     }
-                }
             }
         }
     }
@@ -414,31 +396,14 @@ class QuranFragment : Fragment() {
     }
 
     private fun requestNotificationPermissionAndRun(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val ctx = context ?: return
-            val granted = ContextCompat.checkSelfPermission(
-                ctx,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            val prefs = ctx.getSharedPreferences(PREFS_DOWNLOAD_UI, Context.MODE_PRIVATE)
-            if (!granted && !prefs.getBoolean(KEY_NOTIF_PROMPTED, false)) {
-                prefs.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply()
-                pendingAfterNotificationPermission = action
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                return
-            }
+        val ctx = context ?: return
+        if (DownloadNotificationPermissionHelper.shouldRequestPermission(ctx)) {
+            DownloadNotificationPermissionHelper.markPrompted(ctx)
+            pendingAfterNotificationPermission = action
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
         }
         action()
-    }
-
-    private fun mapDownloadErrorRes(errorType: DownloadErrorType): Int? = when (errorType) {
-        DownloadErrorType.NO_INTERNET -> R.string.download_error_no_internet
-        DownloadErrorType.WIFI_ONLY_BLOCKED -> R.string.download_error_wifi_only
-        DownloadErrorType.AUTH_EXPIRED -> R.string.download_error_auth_expired
-        DownloadErrorType.NOT_FOUND -> R.string.download_error_not_found
-        DownloadErrorType.STORAGE_FULL -> R.string.download_error_storage_full
-        DownloadErrorType.SERVER_ERROR -> R.string.download_error_server
-        DownloadErrorType.CANCELLED -> null
     }
 
     private fun setupFragmentResultListeners() {
@@ -474,7 +439,5 @@ class QuranFragment : Fragment() {
     companion object {
         private const val REQUEST_CHANGE_DEFAULT_RECITER = "changeDefaultReciterRequest"
         private const val REQUEST_PLAY_SURAH_WITH_RECITER = "playSurahWithReciterRequest"
-        private const val PREFS_DOWNLOAD_UI = "kitab_download_ui"
-        private const val KEY_NOTIF_PROMPTED = "post_notifications_requested"
     }
 }
