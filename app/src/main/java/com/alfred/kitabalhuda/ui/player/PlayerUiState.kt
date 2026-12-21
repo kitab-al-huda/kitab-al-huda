@@ -13,7 +13,8 @@ sealed class PlayerUiState {
         val artist: String,
         val shuffleModeEnabled: Boolean = false,
         val mediaId: String? = null,
-        val surahNumber: Int = -1
+        val surahNumber: Int = -1,
+        val reciterId: Int = -1
     ) : PlayerUiState()
     data class Paused(
         val title: String,
@@ -21,7 +22,8 @@ sealed class PlayerUiState {
         val artist: String,
         val shuffleModeEnabled: Boolean = false,
         val mediaId: String? = null,
-        val surahNumber: Int = -1
+        val surahNumber: Int = -1,
+        val reciterId: Int = -1
     ) : PlayerUiState()
     data class Error(
         val message: String,

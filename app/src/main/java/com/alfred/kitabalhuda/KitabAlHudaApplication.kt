@@ -5,6 +5,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import com.alfred.kitabalhuda.database.AppDatabase
 import com.alfred.kitabalhuda.di.appModule
+import com.alfred.kitabalhuda.download.AudioDownloadManager
 import com.alfred.kitabalhuda.repository.CatalogSyncRepository
 import com.alfred.kitabalhuda.utils.CsvHelper
 import com.alfred.kitabalhuda.utils.DigitHelper
@@ -21,6 +22,7 @@ import java.util.Locale
 class KitabAlHudaApplication : Application() {
 
     private val database: AppDatabase by inject()
+    private val audioDownloadManager: AudioDownloadManager by inject()
     private val catalogSyncRepository: CatalogSyncRepository by inject()
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -40,9 +42,10 @@ class KitabAlHudaApplication : Application() {
         val localeList = LocaleListCompat.create(locale)
         AppCompatDelegate.setApplicationLocales(localeList)
 
-        // Populate Database with CSV if empty, then run non-blocking OTA catalog sync
+        // Populate Database with CSV if empty, reconcile offline downloads, then run non-blocking OTA catalog sync
         applicationScope.launch {
             CsvHelper.populateDatabase(this@KitabAlHudaApplication, database)
+            audioDownloadManager.reconcileDownloads()
             catalogSyncRepository.syncIfNeeded()
         }
     }

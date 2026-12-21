@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
 
 object CatalogUrlBuilder {
@@ -314,7 +315,7 @@ class CatalogSyncRepository(
                 fbMessageId = null,
                 duree = 0L
             )
-            audioDao.deleteStalePartsForSurah(dto.id, surahNumber, 1)
+            deleteStaleLocalFilesAndRows(dto.id, surahNumber, 1)
             upserted++
         }
         return upserted
@@ -426,7 +427,7 @@ class CatalogSyncRepository(
         }
 
         for ((surahNumber, maxPart) in maxPartBySurah) {
-            audioDao.deleteStalePartsForSurah(dto.id, surahNumber, maxPart)
+            deleteStaleLocalFilesAndRows(dto.id, surahNumber, maxPart)
         }
 
         val updatedManifestVersion = maxOf(dto.manifestVersion, manifest.manifestVersion)
@@ -449,10 +450,12 @@ class CatalogSyncRepository(
     ) {
         val existing = audioDao.getAudioByKey(reciteurId, sourateNumero, partNumber)
         if (existing != null) {
-            if (existing.urlWeb != urlWeb ||
-                existing.fbMessageId != fbMessageId ||
-                existing.duree != duree
-            ) {
+            val sourceChanged = existing.urlWeb != urlWeb || existing.fbMessageId != fbMessageId
+            if (sourceChanged && existing.pathLocal != null) {
+                deleteLocalFileQuietly(existing.pathLocal)
+                audioDao.updateLocalPath(existing.id, null)
+            }
+            if (sourceChanged || existing.duree != duree) {
                 audioDao.updateAudioByKey(
                     reciteurId = reciteurId,
                     sourateNumero = sourateNumero,
@@ -474,6 +477,28 @@ class CatalogSyncRepository(
                     partNumber = partNumber
                 )
             )
+        }
+    }
+
+    private suspend fun deleteStaleLocalFilesAndRows(
+        reciteurId: Int,
+        sourateNumero: Int,
+        maxPartNumber: Int
+    ) {
+        val staleParts = audioDao.getStalePartsForSurah(reciteurId, sourateNumero, maxPartNumber)
+        for (stale in staleParts) {
+            deleteLocalFileQuietly(stale.pathLocal)
+        }
+        audioDao.deleteStalePartsForSurah(reciteurId, sourateNumero, maxPartNumber)
+    }
+
+    private fun deleteLocalFileQuietly(pathLocal: String?) {
+        if (pathLocal.isNullOrBlank()) return
+        runCatching {
+            val file = File(pathLocal)
+            if (file.exists()) {
+                file.delete()
+            }
         }
     }
 

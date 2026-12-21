@@ -2,6 +2,11 @@ package com.alfred.kitabalhuda.di
 
 import com.alfred.kitabalhuda.BuildConfig
 import com.alfred.kitabalhuda.database.AppDatabase
+import com.alfred.kitabalhuda.download.AndroidDownloadNetworkChecker
+import com.alfred.kitabalhuda.download.AndroidDownloadServiceController
+import com.alfred.kitabalhuda.download.AudioDownloadManager
+import com.alfred.kitabalhuda.download.DownloadNetworkChecker
+import com.alfred.kitabalhuda.download.DownloadServiceController
 import com.alfred.kitabalhuda.network.FacebookApiService
 import com.alfred.kitabalhuda.repository.AudioRepository
 import com.alfred.kitabalhuda.repository.CatalogHttpFetcher
@@ -21,7 +26,9 @@ import com.alfred.kitabalhuda.ui.player.PlayerViewModel
 import com.alfred.kitabalhuda.ui.quran.SourateViewModel
 import com.alfred.kitabalhuda.utils.CryptoUtils
 import com.alfred.kitabalhuda.utils.DialogManager
+import com.alfred.kitabalhuda.utils.PreferenceManager
 import okhttp3.OkHttpClient
+import java.io.File
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.singleOf
@@ -89,6 +96,23 @@ val appModule = module {
 
     // Managers
     single { DialogManager(httpClient = get()) }
+    single<DownloadNetworkChecker> { AndroidDownloadNetworkChecker(androidContext()) }
+    single<DownloadServiceController> { AndroidDownloadServiceController(androidContext()) }
+    single {
+        val appContext = androidContext()
+        AudioDownloadManager(
+            downloadsRootDir = File(appContext.filesDir, "downloads"),
+            audioDao = get(),
+            sourateDao = get(),
+            reciteurDao = get(),
+            playlistDao = get(),
+            messengerRepository = get(),
+            baseOkHttpClient = get(),
+            networkChecker = get(),
+            serviceController = get(),
+            wifiOnlyProvider = { PreferenceManager.isDownloadWifiOnlyEnabled(appContext) }
+        )
+    }
 
     // ViewModels
     viewModelOf(::HomeViewModel)

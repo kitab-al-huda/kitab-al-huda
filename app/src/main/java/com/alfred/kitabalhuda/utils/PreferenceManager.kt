@@ -8,6 +8,7 @@ object PreferenceManager {
     private const val KEY_AUTOPLAY_ENABLED = "autoplay_enabled"
     private const val KEY_PLAYBACK_SPEED = "playback_speed"
     private const val KEY_USE_ARABIC_INDIC = "use_arabic_indic"
+    const val KEY_DOWNLOAD_WIFI_ONLY = "download_wifi_only"
 
     /**
      * Sauvegarde le temps de la dernière synchronisation.
@@ -53,6 +54,16 @@ object PreferenceManager {
     fun setArabicIndicEnabled(context: Context, enabled: Boolean) {
         val prefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
         prefs.edit().putBoolean(KEY_USE_ARABIC_INDIC, enabled).apply()
+    }
+
+    fun isDownloadWifiOnlyEnabled(context: Context): Boolean {
+        val prefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        return prefs.getBoolean(KEY_DOWNLOAD_WIFI_ONLY, false)
+    }
+
+    fun setDownloadWifiOnlyEnabled(context: Context, enabled: Boolean) {
+        val prefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit().putBoolean(KEY_DOWNLOAD_WIFI_ONLY, enabled).apply()
     }
 
     fun saveString(context: Context, key: String, value: String) {

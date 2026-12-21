@@ -148,6 +148,67 @@ class CatalogSyncRepositoryTest {
             staleIds.forEach { store.remove(it) }
         }
 
+        override suspend fun updateLocalPath(audioId: Long, pathLocal: String?) {
+            val current = store[audioId] ?: return
+            store[audioId] = current.copy(pathLocal = pathLocal)
+        }
+
+        override suspend fun clearLocalPathForSurah(reciteurId: Int, sourateNumero: Int) {
+            for ((id, audio) in store.entries.toList()) {
+                if (audio.reciteurId == reciteurId && audio.sourateNumero == sourateNumero) {
+                    store[id] = audio.copy(pathLocal = null)
+                }
+            }
+        }
+
+        override suspend fun clearLocalPathsForReciter(reciteurId: Int) {
+            for ((id, audio) in store.entries.toList()) {
+                if (audio.reciteurId == reciteurId) {
+                    store[id] = audio.copy(pathLocal = null)
+                }
+            }
+        }
+
+        override suspend fun clearAllLocalPaths() {
+            for ((id, audio) in store.entries.toList()) {
+                if (audio.pathLocal != null) {
+                    store[id] = audio.copy(pathLocal = null)
+                }
+            }
+        }
+
+        override suspend fun getAllDownloadedAudiosDirect(): List<AudioEntity> =
+            store.values.filter { it.pathLocal != null }
+                .sortedWith(compareBy({ it.reciteurId }, { it.sourateNumero }, { it.partNumber }))
+
+        override suspend fun getAudioById(audioId: Long): AudioEntity? = store[audioId]
+
+        override suspend fun getLocalPathByFbMessageId(fbMessageId: String): String? =
+            store.values.filter { it.fbMessageId == fbMessageId && it.pathLocal != null }
+                .minByOrNull { it.id }?.pathLocal
+
+        override suspend fun getLocalPathByUrlWeb(urlWeb: String): String? =
+            store.values.filter { it.urlWeb == urlWeb && it.pathLocal != null }
+                .minByOrNull { it.id }?.pathLocal
+
+        override suspend fun getStalePartsForSurah(
+            reciteurId: Int,
+            sourateNumero: Int,
+            maxPartNumber: Int
+        ): List<AudioEntity> =
+            store.values.filter {
+                it.reciteurId == reciteurId &&
+                    it.sourateNumero == sourateNumero &&
+                    it.partNumber > maxPartNumber
+            }
+
+        override suspend fun getDownloadedAudiosByReciteurDirect(reciteurId: Int): List<AudioEntity> =
+            store.values.filter { it.reciteurId == reciteurId && it.pathLocal != null }
+                .sortedWith(compareBy({ it.sourateNumero }, { it.partNumber }))
+
+        override fun getDownloadedTracks(): Flow<List<AudioDao.DownloadedAudioRecord>> =
+            flowOf(emptyList())
+
         private fun getByReciteurSorted(reciteurId: Int): List<AudioEntity> =
             store.values
                 .filter { it.reciteurId == reciteurId }

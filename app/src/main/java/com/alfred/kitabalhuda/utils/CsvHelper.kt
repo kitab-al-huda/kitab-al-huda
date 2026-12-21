@@ -12,6 +12,7 @@ import com.alfred.kitabalhuda.repository.CatalogUrlBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 
 object CsvHelper {
@@ -112,6 +113,12 @@ object CsvHelper {
                     partNumber = track.partNumber
                 )
                 if (existingAudio != null) {
+                    val sourceChanged = existingAudio.urlWeb != track.urlWeb ||
+                        existingAudio.fbMessageId != track.fbMessageId
+                    if (sourceChanged && existingAudio.pathLocal != null) {
+                        deleteLocalFileQuietly(existingAudio.pathLocal)
+                        audioDao.updateLocalPath(existingAudio.id, null)
+                    }
                     audioDao.updateAudioByKey(
                         reciteurId = track.reciteurId,
                         sourateNumero = track.sourateNumero,
@@ -129,11 +136,25 @@ object CsvHelper {
                 }
             }
             for ((surahNo, maxPart) in maxPartBySurah) {
+                val staleParts = audioDao.getStalePartsForSurah(bundled.id, surahNo, maxPart)
+                for (stale in staleParts) {
+                    deleteLocalFileQuietly(stale.pathLocal)
+                }
                 audioDao.deleteStalePartsForSurah(bundled.id, surahNo, maxPart)
             }
             upgradedCount++
         }
         return upgradedCount
+    }
+
+    private fun deleteLocalFileQuietly(pathLocal: String?) {
+        if (pathLocal.isNullOrBlank()) return
+        runCatching {
+            val file = File(pathLocal)
+            if (file.exists()) {
+                file.delete()
+            }
+        }
     }
 
     private fun loadReciteurs(context: Context): List<BundledReciter> {

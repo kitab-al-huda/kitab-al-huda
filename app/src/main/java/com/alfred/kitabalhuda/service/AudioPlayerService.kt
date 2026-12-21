@@ -30,6 +30,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.alfred.kitabalhuda.R
+import com.alfred.kitabalhuda.database.dao.AudioDao
 import com.alfred.kitabalhuda.repository.AudioResolutionResult
 import com.alfred.kitabalhuda.repository.MessengerRepository
 import com.google.common.util.concurrent.Futures
@@ -40,6 +41,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.koin.android.ext.android.inject
+import java.io.File
 
 @SuppressLint("UnsafeOptInUsageError")
 @OptIn(UnstableApi::class)
@@ -48,6 +50,13 @@ class AudioPlayerService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaLibrarySession
     private val messengerRepository: MessengerRepository by inject()
+    private val audioDao: AudioDao by inject()
+    private val offlineUriResolver: OfflineUriResolver by lazy {
+        OfflineUriResolver(
+            lookupByFbMessageId = { messageId -> audioDao.getLocalPathByFbMessageId(messageId) },
+            lookupByUrlWeb = { urlWeb -> audioDao.getLocalPathByUrlWeb(urlWeb) }
+        )
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var sleepTimerRunnable: Runnable? = null
@@ -109,6 +118,19 @@ class AudioPlayerService : MediaLibraryService() {
             defaultDataSourceFactory
         ) { dataSpec ->
             val uri = dataSpec.uri
+            val uriString = uri.toString()
+
+            // Local-first offline check for both messenger:// and http(s):// streams
+            val localPath = runBlocking {
+                withContext(Dispatchers.IO) {
+                    offlineUriResolver.resolveLocalPath(uriString)
+                }
+            }
+            if (localPath != null) {
+                Log.d(TAG, "Serving offline local file for uri scheme=${uri.scheme}")
+                return@Factory dataSpec.buildUpon().setUri(Uri.fromFile(File(localPath))).build()
+            }
+
             if (uri.scheme == "messenger") {
                 val messageId = extractMessengerMessageId(uri.toString())
                     ?: throw DataSourceException(
@@ -193,11 +215,41 @@ class AudioPlayerService : MediaLibraryService() {
         val currentItem = player.currentMediaItem
         val currentUri = currentItem?.localConfiguration?.uri?.toString()
             ?: currentItem?.mediaId
-        extractMessengerMessageId(currentUri)?.let { messageId ->
-            messengerRepository.invalidate(messageId)
+        val hadPlaybackError = player.playerError != null
+
+        val messageId = extractMessengerMessageId(currentUri)
+        if (hadPlaybackError && !currentUri.isNullOrBlank()) {
+            runBlocking {
+                withContext(Dispatchers.IO) {
+                    clearCorruptLocalFileIfNeeded(currentUri, messageId)
+                }
+            }
         }
+        messageId?.let { messengerRepository.invalidate(it) }
         player.prepare()
         player.play()
+    }
+
+    private suspend fun clearCorruptLocalFileIfNeeded(uriString: String, messageId: String?) {
+        runCatching {
+            val localPath = if (messageId != null) {
+                audioDao.getLocalPathByFbMessageId(messageId)
+            } else {
+                audioDao.getLocalPathByUrlWeb(uriString)
+            }
+            if (!localPath.isNullOrBlank()) {
+                val file = File(localPath)
+                if (file.exists()) {
+                    file.delete()
+                }
+                val downloaded = audioDao.getAllDownloadedAudiosDirect()
+                for (audio in downloaded) {
+                    if (audio.pathLocal == localPath) {
+                        audioDao.updateLocalPath(audio.id, null)
+                    }
+                }
+            }
+        }
     }
 
     private fun startSleepTimer(minutes: Int) {

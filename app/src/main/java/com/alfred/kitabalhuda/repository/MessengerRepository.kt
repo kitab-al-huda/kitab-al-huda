@@ -13,7 +13,11 @@ import java.net.SocketTimeoutException
  * Typed outcome of resolving a Messenger attachment ID into a temporary CDN URL.
  */
 sealed class AudioResolutionResult {
-    data class Success(val url: String) : AudioResolutionResult()
+    data class Success(
+        val url: String,
+        val sizeBytes: Long? = null,
+        val mimeType: String? = null
+    ) : AudioResolutionResult()
     data object NetworkError : AudioResolutionResult()
     data object Timeout : AudioResolutionResult()
     data class TokenExpired(val httpCode: Int, val fbErrorCode: Int?) : AudioResolutionResult()
@@ -67,10 +71,14 @@ class MessengerRepository(
         if (forceRefresh) {
             invalidate(sanitizedId)
         } else {
-            val cachedUrl = getCachedUrl(sanitizedId)
-            if (cachedUrl != null) {
+            val cached = getCachedEntry(sanitizedId)
+            if (cached != null) {
                 safeLogDebug("Cache hit for messageId=$sanitizedId")
-                return AudioResolutionResult.Success(cachedUrl)
+                return AudioResolutionResult.Success(
+                    url = cached.url,
+                    sizeBytes = cached.sizeBytes,
+                    mimeType = cached.mimeType
+                )
             }
         }
 
@@ -86,9 +94,18 @@ class MessengerRepository(
                 val cdnUrl = attachmentData?.videoData?.url ?: attachmentData?.fileUrl
 
                 if (!cdnUrl.isNullOrBlank() && isSupportedHttpUrl(cdnUrl)) {
-                    putCachedUrl(sanitizedId, cdnUrl)
+                    putCachedEntry(
+                        messageId = sanitizedId,
+                        url = cdnUrl,
+                        sizeBytes = attachmentData?.size,
+                        mimeType = attachmentData?.mimeType
+                    )
                     safeLogDebug("Resolved audio attachment for messageId=$sanitizedId")
-                    AudioResolutionResult.Success(cdnUrl)
+                    AudioResolutionResult.Success(
+                        url = cdnUrl,
+                        sizeBytes = attachmentData?.size,
+                        mimeType = attachmentData?.mimeType
+                    )
                 } else {
                     safeLogWarn("Missing or invalid audio attachment URL for messageId=$sanitizedId")
                     AudioResolutionResult.AttachmentMissing
@@ -139,20 +156,30 @@ class MessengerRepository(
         safeLogDebug("Invalidated cached CDN URL for messageId=$sanitizedId")
     }
 
-    private fun getCachedUrl(messageId: String): String? {
+    private fun getCachedEntry(messageId: String): CachedUrl? {
         synchronized(cacheLock) {
             val cached = urlCache[messageId] ?: return null
             if (clock() - cached.timestampMs > CACHE_TTL_MS) {
                 urlCache.remove(messageId)
                 return null
             }
-            return cached.url
+            return cached
         }
     }
 
-    private fun putCachedUrl(messageId: String, url: String) {
+    private fun putCachedEntry(
+        messageId: String,
+        url: String,
+        sizeBytes: Long?,
+        mimeType: String?
+    ) {
         synchronized(cacheLock) {
-            urlCache[messageId] = CachedUrl(url = url, timestampMs = clock())
+            urlCache[messageId] = CachedUrl(
+                url = url,
+                timestampMs = clock(),
+                sizeBytes = sizeBytes,
+                mimeType = mimeType
+            )
         }
     }
 
@@ -202,6 +229,8 @@ class MessengerRepository(
 
     private data class CachedUrl(
         val url: String,
-        val timestampMs: Long
+        val timestampMs: Long,
+        val sizeBytes: Long? = null,
+        val mimeType: String? = null
     )
 }

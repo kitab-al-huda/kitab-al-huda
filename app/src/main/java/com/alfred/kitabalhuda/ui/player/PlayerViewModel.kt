@@ -30,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class PlayerViewModel(
     private val application: Application,
@@ -60,6 +61,7 @@ class PlayerViewModel(
     private var positionUpdateJob: Job? = null
 
     private var lastSurateNo: Int = -1
+    private var lastReciterId: Int = -1
 
     init {
         connectToController()
@@ -111,10 +113,14 @@ class PlayerViewModel(
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val newSurateNo = mediaItem?.mediaMetadata?.extras
-                    ?.getInt("sourateNumero", -1) ?: -1
-                val isSameSurah = newSurateNo != -1 && newSurateNo == lastSurateNo
+                val extras = mediaItem?.mediaMetadata?.extras
+                val newSurateNo = extras?.getInt("sourateNumero", -1) ?: -1
+                val newReciterId = extras?.getInt("reciteurId", -1) ?: -1
+                val isSameSurah = newSurateNo != -1 &&
+                    newSurateNo == lastSurateNo &&
+                    newReciterId == lastReciterId
                 lastSurateNo = newSurateNo
+                lastReciterId = newReciterId
 
                 if (!isSameSurah && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
                     && _playbackMode.value == PlaybackMode.PLAY_CURRENT_AND_STOP
@@ -145,7 +151,9 @@ class PlayerViewModel(
                 }
             }
         })
-        lastSurateNo = getCurrentExtras(player)?.getInt("sourateNumero", -1) ?: -1
+        val initialExtras = getCurrentExtras(player)
+        lastSurateNo = initialExtras?.getInt("sourateNumero", -1) ?: -1
+        lastReciterId = initialExtras?.getInt("reciteurId", -1) ?: -1
         updatePlayerUiState(player)
         updatePlayerProgress(player)
         if (player.isPlaying) startPositionUpdates(player)
@@ -192,8 +200,9 @@ class PlayerViewModel(
                 val shuffle = player.shuffleModeEnabled
                 val mediaId = player.currentMediaItem?.mediaId
                 val surahNumber = extras?.getInt("sourateNumero", -1) ?: -1
-                if (player.isPlaying) PlayerUiState.Playing(title, fullTitle, artist, shuffle, mediaId, surahNumber)
-                else PlayerUiState.Paused(title, fullTitle, artist, shuffle, mediaId, surahNumber)
+                val reciterId = extras?.getInt("reciteurId", -1) ?: -1
+                if (player.isPlaying) PlayerUiState.Playing(title, fullTitle, artist, shuffle, mediaId, surahNumber, reciterId)
+                else PlayerUiState.Paused(title, fullTitle, artist, shuffle, mediaId, surahNumber, reciterId)
             }
             Player.STATE_IDLE, Player.STATE_ENDED -> PlayerUiState.Idle
             else -> PlayerUiState.Idle
@@ -482,6 +491,7 @@ class PlayerViewModel(
     ): MediaItem {
         val extras = android.os.Bundle().apply {
             putInt("sourateNumero", audio.sourateNumero)
+            putInt("reciteurId", audio.reciteurId)
             putInt("partNumber", audio.partNumber)
             putInt("totalParts", totalParts)
             putLong("cumulativeStartMs", cumulativeStartMs)
@@ -503,56 +513,56 @@ class PlayerViewModel(
     }
 
     fun playSurah(surahNumber: Int) {
-        val controller = _player.value ?: return
-
-        viewModelScope.launch {
-            val reciteurId = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterId(application)
-            val reciterName = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterName(application)
-
-            val allSourates = withContext(Dispatchers.IO) { sourateDao.getAllSouratesDirect() }
-            val allAudios = withContext(Dispatchers.IO) { audioDao.getAudiosByReciteurDirect(reciteurId) }
-
-            if (allAudios.isNotEmpty() && allSourates.isNotEmpty()) {
-                val partCounts = allAudios.groupBy { it.sourateNumero }
-                    .mapValues { (_, parts) -> parts.size }
-                val (cumulativeStartMap, surahTotalMap) = buildCumulativeMaps(allAudios)
-
-                val mediaItems = allAudios.map { audio ->
-                    val sourate = allSourates.find { it.numero == audio.sourateNumero }
-                    val totalParts = partCounts[audio.sourateNumero] ?: 1
-                    buildMediaItem(
-                        audio = audio,
-                        title = buildTrackTitle(sourate?.nomArabe, audio.partNumber, totalParts),
-                        artist = reciterName,
-                        totalParts = totalParts,
-                        cumulativeStartMs = cumulativeStartMap[audio.id] ?: 0L,
-                        surahTotalMs = surahTotalMap[audio.sourateNumero] ?: audio.duree
-                    )
-                }
-
-                val startIndex = allAudios.indexOfFirst { it.sourateNumero == surahNumber }.coerceAtLeast(0)
-                allAudios.getOrNull(startIndex)?.let { audio ->
-                    historyDao.addToHistory(
-                        com.alfred.kitabalhuda.database.entity.ListeningHistoryEntity(audioId = audio.id)
-                    )
-                }
-
-                controller.setMediaItems(mediaItems, startIndex, 0)
-                controller.prepare()
-                controller.play()
-                applyPlaybackSpeed(controller)
-            } else {
-                android.util.Log.e("PlayerViewModel", "No audios or sourates found for reciter $reciteurId")
-            }
-        }
+        val reciteurId = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterId(application)
+        val reciterName = com.alfred.kitabalhuda.utils.ReciterPreferences.getSelectedReciterName(application)
+        playSurahWithReciter(surahNumber, reciteurId, reciterName)
     }
 
     fun playSurahWithReciter(surahNumber: Int, reciterId: Int, reciterName: String) {
+        playReciterAudios(
+            reciterId = reciterId,
+            reciterName = reciterName,
+            startSurahNumber = surahNumber,
+            audiosLoader = { audioDao.getAudiosByReciteurDirect(reciterId) }
+        )
+    }
+
+    fun playDownloadedSurahs(reciterId: Int, reciterName: String, startSurahNumber: Int) {
+        playReciterAudios(
+            reciterId = reciterId,
+            reciterName = reciterName,
+            startSurahNumber = startSurahNumber,
+            audiosLoader = {
+                val allForReciter = audioDao.getAudiosByReciteurDirect(reciterId)
+                allForReciter
+                    .groupBy { it.sourateNumero }
+                    .toSortedMap()
+                    .values
+                    .filter { parts ->
+                        parts.isNotEmpty() && parts.all { part ->
+                            val path = part.pathLocal
+                            !path.isNullOrBlank() && runCatching {
+                                val f = File(path)
+                                f.isFile && f.length() > 0L
+                            }.getOrDefault(false)
+                        }
+                    }
+                    .flatten()
+            }
+        )
+    }
+
+    private fun playReciterAudios(
+        reciterId: Int,
+        reciterName: String,
+        startSurahNumber: Int,
+        audiosLoader: suspend () -> List<AudioEntity>
+    ) {
         val controller = _player.value ?: return
 
         viewModelScope.launch {
             val allSourates = withContext(Dispatchers.IO) { sourateDao.getAllSouratesDirect() }
-            val allAudios = withContext(Dispatchers.IO) { audioDao.getAudiosByReciteurDirect(reciterId) }
+            val allAudios = withContext(Dispatchers.IO) { audiosLoader() }
 
             if (allAudios.isNotEmpty() && allSourates.isNotEmpty()) {
                 val partCounts = allAudios.groupBy { it.sourateNumero }
@@ -572,7 +582,7 @@ class PlayerViewModel(
                     )
                 }
 
-                val startIndex = allAudios.indexOfFirst { it.sourateNumero == surahNumber }.coerceAtLeast(0)
+                val startIndex = allAudios.indexOfFirst { it.sourateNumero == startSurahNumber }.coerceAtLeast(0)
                 allAudios.getOrNull(startIndex)?.let { audio ->
                     historyDao.addToHistory(
                         com.alfred.kitabalhuda.database.entity.ListeningHistoryEntity(audioId = audio.id)

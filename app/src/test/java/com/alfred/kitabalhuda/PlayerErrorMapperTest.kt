@@ -190,14 +190,82 @@ class PlayerErrorMapperTest {
             "error_audio_auth_expired",
             "error_audio_not_found",
             "error_audio_server",
-            "error_audio_generic"
+            "error_audio_generic",
+            "downloads_title",
+            "download_surah",
+            "download_all",
+            "download_playlist",
+            "downloaded_badge",
+            "downloaded_all_badge",
+            "downloading_progress",
+            "downloading_short",
+            "download_queued",
+            "download_cancel",
+            "download_cancel_all",
+            "download_retry",
+            "download_delete",
+            "download_delete_all",
+            "download_delete_surah_title",
+            "download_delete_surah_message",
+            "download_delete_reciter_title",
+            "download_delete_reciter_message",
+            "download_delete_all_title",
+            "download_delete_all_message",
+            "download_all_confirm_title",
+            "download_all_confirm_message",
+            "download_all_confirm_cellular_warning",
+            "download_playlist_confirm_title",
+            "download_playlist_confirm_message",
+            "download_playlist_confirm_cellular_warning",
+            "download_confirm_button",
+            "download_empty_title",
+            "download_empty_subtitle",
+            "download_storage_summary",
+            "download_total_storage",
+            "download_storage_empty",
+            "download_wifi_only_title",
+            "download_wifi_only_subtitle",
+            "download_active_banner_title",
+            "download_active_banner_queue",
+            "download_play_offline",
+            "download_expand_reciter",
+            "download_collapse_reciter",
+            "download_started_toast",
+            "download_batch_started_toast",
+            "download_already_all_downloaded",
+            "download_deleted_toast",
+            "download_error_no_internet",
+            "download_error_wifi_only",
+            "download_error_auth_expired",
+            "download_error_not_found",
+            "download_error_storage_full",
+            "download_error_server",
+            "download_notification_channel_name",
+            "download_notification_channel_desc",
+            "download_notification_title",
+            "download_notification_queue",
+            "download_notification_preparing",
+            "download_cd_idle",
+            "download_cd_queued",
+            "download_cd_downloading",
+            "download_cd_downloaded",
+            "download_cd_failed",
+            "settings_downloads_section",
+            "settings_clear_downloads_title",
+            "move_up",
+            "move_down"
         )
+        val placeholderRegex = Regex("""%(\d+\$)?[sd]""")
         val latinRegex = Regex("[A-Za-z]")
         for (key in requiredKeys) {
             val match = Regex("""<string name="$key">([^<]+)</string>""").find(content)
             assertTrue("Missing string resource '$key'", match != null)
             val value = match!!.groupValues[1]
-            assertFalse("String '$key' must be Arabic-only (no Latin text): $value", latinRegex.containsMatchIn(value))
+            val withoutPlaceholders = placeholderRegex.replace(value, "")
+            assertFalse(
+                "String '$key' must be Arabic-only (no Latin text): $value",
+                latinRegex.containsMatchIn(withoutPlaceholders)
+            )
             assertTrue("String '$key' must not be blank", value.isNotBlank())
         }
     }

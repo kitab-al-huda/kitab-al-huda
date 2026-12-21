@@ -77,7 +77,11 @@ class MessengerRepositoryTest {
 
         val first = repo.resolveAudio("m_101")
         assertEquals(
-            AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/audio1.mp3"),
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/audio1.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
             first
         )
         assertEquals(1, fakeApi.callCount)
@@ -99,7 +103,11 @@ class MessengerRepositoryTest {
 
         val result = repo.resolveAudio("m_102")
         assertEquals(
-            AudioResolutionResult.Success("http://cdn.fbcdn.net/audio2.mp3"),
+            AudioResolutionResult.Success(
+                url = "http://cdn.fbcdn.net/audio2.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
             result
         )
     }
@@ -115,12 +123,26 @@ class MessengerRepositoryTest {
         val repo = MessengerRepository(fakeApi, { "token" }, clock = { now })
 
         val first = repo.resolveAudio("m_ttl")
-        assertEquals(AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/audio_v1.mp3"), first)
+        assertEquals(
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/audio_v1.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
+            first
+        )
 
         // Advance past 45 minute TTL
         now += MessengerRepository.CACHE_TTL_MS + 1L
         val second = repo.resolveAudio("m_ttl")
-        assertEquals(AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/audio_v2.mp3"), second)
+        assertEquals(
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/audio_v2.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
+            second
+        )
         assertEquals(2, fakeApi.callCount)
     }
 
@@ -134,13 +156,27 @@ class MessengerRepositoryTest {
         val repo = MessengerRepository(fakeApi, { "token" }, clock = { 5_000L })
 
         val first = repo.resolveAudio("m_inv")
-        assertEquals(AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/fresh_1.mp3"), first)
+        assertEquals(
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/fresh_1.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
+            first
+        )
         assertEquals(1, fakeApi.callCount)
 
         repo.invalidate("m_inv")
 
         val second = repo.resolveAudio("m_inv")
-        assertEquals(AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/fresh_2.mp3"), second)
+        assertEquals(
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/fresh_2.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
+            second
+        )
         assertEquals(2, fakeApi.callCount)
     }
 
@@ -154,15 +190,36 @@ class MessengerRepositoryTest {
         val repo = MessengerRepository(fakeApi, { "token" }, clock = { 5_000L })
 
         val first = repo.resolveAudio("m_force")
-        assertEquals(AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/refreshed_1.mp3"), first)
+        assertEquals(
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/refreshed_1.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
+            first
+        )
 
         val forced = repo.resolveAudio("m_force", forceRefresh = true)
-        assertEquals(AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/refreshed_2.mp3"), forced)
+        assertEquals(
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/refreshed_2.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
+            forced
+        )
         assertEquals(2, fakeApi.callCount)
 
         // Subsequent non-forced call uses the newly refreshed URL from cache
         val cached = repo.resolveAudio("m_force", forceRefresh = false)
-        assertEquals(AudioResolutionResult.Success("https://scontent.xx.fbcdn.net/v/refreshed_2.mp3"), cached)
+        assertEquals(
+            AudioResolutionResult.Success(
+                url = "https://scontent.xx.fbcdn.net/v/refreshed_2.mp3",
+                sizeBytes = 12345L,
+                mimeType = "audio/mpeg"
+            ),
+            cached
+        )
         assertEquals(2, fakeApi.callCount)
     }
 
