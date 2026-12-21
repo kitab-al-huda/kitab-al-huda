@@ -19,6 +19,7 @@ import com.alfred.kitabalhuda.repository.ReciteurRepository
 import com.alfred.kitabalhuda.repository.SharedPreferencesCatalogSyncStore
 import com.alfred.kitabalhuda.repository.SourateRepository
 import com.alfred.kitabalhuda.ui.home.HomeViewModel
+import com.alfred.kitabalhuda.ui.library.DownloadsViewModel
 import com.alfred.kitabalhuda.ui.library.HistoryViewModel
 import com.alfred.kitabalhuda.ui.library.LibraryViewModel
 import com.alfred.kitabalhuda.ui.library.PlaylistDetailViewModel
@@ -120,6 +121,7 @@ val appModule = module {
     viewModelOf(::LibraryViewModel)
     viewModelOf(::PlaylistDetailViewModel)
     viewModelOf(::HistoryViewModel)
+    viewModelOf(::DownloadsViewModel)
     viewModel {
         PlayerViewModel(
             application = androidApplication(),
