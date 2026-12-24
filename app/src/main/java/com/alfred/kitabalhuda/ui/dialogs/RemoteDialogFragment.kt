@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.fragment.NavHostFragment
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.network.DialogButton
 import com.alfred.kitabalhuda.network.DialogDef
@@ -255,18 +254,8 @@ class RemoteDialogFragment : BottomSheetDialogFragment() {
     private fun navigateToQuranTab(activity: FragmentActivity) {
         if (activity.isFinishing || activity.isDestroyed) return
         try {
-            val navHostFragment = activity.supportFragmentManager
-                .findFragmentById(R.id.nav_host_fragment_activity_main) as? NavHostFragment
-            val navController = navHostFragment?.navController
-            if (navController != null) {
-                if (navController.currentDestination?.id == R.id.navigation_quran) {
-                    navController.popBackStack()
-                }
-                navController.navigate(R.id.navigation_quran)
-            } else {
-                activity.findViewById<BottomNavigationView>(R.id.nav_view)
-                    ?.selectedItemId = R.id.navigation_quran
-            }
+            activity.findViewById<BottomNavigationView>(R.id.nav_view)
+                ?.selectedItemId = R.id.navigation_quran
         } catch (e: Exception) {
             Log.w(TAG, "Failed to navigate to Quran tab", e)
         }

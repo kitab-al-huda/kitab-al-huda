@@ -24,6 +24,20 @@
         android:label="@string/title_library"
         tools:layout="@layout/fragment_library" />
 
+    <fragment
+        android:id="@+id/navigation_playlist_detail"
+        android:name="com.alfred.kitabalhuda.ui.library.PlaylistDetailFragment"
+        android:label="@string/title_library">
+        <argument
+            android:name="playlist_id"
+            app:argType="integer"
+            android:defaultValue="-1" />
+        <argument
+            android:name="playlist_name"
+            app:argType="string"
+            android:defaultValue="" />
+    </fragment>
+
     <activity
         android:id="@+id/navigation_settings"
         android:name="com.alfred.kitabalhuda.ui.settings.SettingsActivity"

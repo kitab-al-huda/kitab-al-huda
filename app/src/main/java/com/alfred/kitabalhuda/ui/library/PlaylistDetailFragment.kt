@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
+import androidx.navigation.fragment.findNavController
 import androidx.lifecycle.lifecycleScope
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.dao.AudioDao
@@ -138,7 +139,7 @@ class PlaylistDetailFragment : Fragment() {
                             }
                             hasNonZeroRatedToDownload && audioDownloadManager.isCellularConnection()
                         },
-                        onBackClick = { parentFragmentManager.popBackStack() },
+                        onBackClick = { findNavController().popBackStack() },
                         onPlayAllClick = {
                             if (orderedTracks.isNotEmpty()) {
                                 playerViewModel.playPlaylist(orderedTracks, 0)

@@ -11,7 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.navigation.fragment.findNavController
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
 import com.alfred.kitabalhuda.ui.player.PlayerViewModel
@@ -55,11 +57,13 @@ class LibraryFragment : Fragment() {
                         totalDownloadedSizeBytes = totalDownloadedSizeBytes,
                         activeSummary = activeSummary,
                         onPlaylistClick = { playlist ->
-                            val fragment = PlaylistDetailFragment.newInstance(playlist.id, playlist.name)
-                            requireActivity().supportFragmentManager.beginTransaction()
-                                .replace(R.id.nav_host_fragment_activity_main, fragment)
-                                .addToBackStack(null)
-                                .commit()
+                            findNavController().navigate(
+                                R.id.navigation_playlist_detail,
+                                bundleOf(
+                                    PlaylistDetailFragment.ARG_PLAYLIST_ID to playlist.id,
+                                    PlaylistDetailFragment.ARG_PLAYLIST_NAME to playlist.name
+                                )
+                            )
                         },
                         onEditPlaylistClick = { playlist ->
                             val dialog = EditPlaylistDialog.newInstance(playlist.id, playlist.name, playlist.description)

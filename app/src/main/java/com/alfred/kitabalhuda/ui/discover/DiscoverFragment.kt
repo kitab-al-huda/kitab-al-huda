@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.fragment.findNavController
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.ui.home.HomeViewModel
 import com.alfred.kitabalhuda.ui.player.PlayerUiState
@@ -77,18 +77,23 @@ class DiscoverFragment : Fragment() {
                                 ReciterPreferences.setSelectedReciter(requireContext(), 1, "مشاري بن راشد العفاسي")
                                 playerViewModel.playSurah(1)
                             }
-                            findNavController().navigate(R.id.navigation_quran)
+                            navigateToQuranTab()
                         },
                         onReciterClick = { reciter ->
                             ReciterPreferences.setSelectedReciter(requireContext(), reciter.id, reciter.nom)
                             playerViewModel.playSurahWithReciter(1, reciter.id, reciter.nom)
-                            findNavController().navigate(R.id.navigation_quran)
+                            navigateToQuranTab()
                         },
                         bottomPadding = bottomPadding
                     )
                 }
             }
         }
+    }
+
+    private fun navigateToQuranTab() {
+        requireActivity().findViewById<BottomNavigationView>(R.id.nav_view)
+            ?.selectedItemId = R.id.navigation_quran
     }
 }
 
