@@ -38,6 +38,9 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        // Force RTL layout direction since the UI is Arabic-only
+        window.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

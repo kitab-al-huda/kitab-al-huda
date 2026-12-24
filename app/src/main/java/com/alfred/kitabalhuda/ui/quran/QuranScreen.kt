@@ -88,6 +88,7 @@ import com.alfred.kitabalhuda.ui.theme.TealDark
 import com.alfred.kitabalhuda.ui.theme.TextPrimary
 import com.alfred.kitabalhuda.ui.theme.TextSecondary
 import com.alfred.kitabalhuda.ui.theme.TextTertiary
+import com.alfred.kitabalhuda.utils.formatAyahCountArabic
 import com.alfred.kitabalhuda.utils.formatPercentArabic
 import com.alfred.kitabalhuda.utils.toArabicIndic
 
@@ -574,7 +575,7 @@ private fun SurahItemCard(
                 } else {
                     stringResource(id = R.string.filter_medina)
                 }
-                val verses = "${sourate.nombreVersets.toArabicIndic()} ${stringResource(id = R.string.ayahs_count)}"
+                val verses = formatAyahCountArabic(sourate.nombreVersets)
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

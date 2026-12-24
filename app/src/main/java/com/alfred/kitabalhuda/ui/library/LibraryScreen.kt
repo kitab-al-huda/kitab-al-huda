@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
@@ -76,6 +77,7 @@ import com.alfred.kitabalhuda.database.entity.PlaylistEntity
 import com.alfred.kitabalhuda.download.ActiveDownloadsSummary
 import com.alfred.kitabalhuda.download.DownloadedReciterGroup
 import com.alfred.kitabalhuda.download.DownloadedSurahEntry
+import com.alfred.kitabalhuda.ui.components.ZeroRatedBadge
 import com.alfred.kitabalhuda.ui.theme.GoldContainer
 import com.alfred.kitabalhuda.ui.theme.GoldLight
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
@@ -85,6 +87,8 @@ import com.alfred.kitabalhuda.ui.theme.TextSecondary
 import com.alfred.kitabalhuda.ui.theme.TextTertiary
 import com.alfred.kitabalhuda.utils.formatFileSizeArabic
 import com.alfred.kitabalhuda.utils.formatPercentArabic
+import com.alfred.kitabalhuda.utils.formatSurahCountArabic
+import com.alfred.kitabalhuda.utils.formatTrackCountArabic
 import com.alfred.kitabalhuda.utils.toArabicIndic
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -312,7 +316,7 @@ private fun PlaylistItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                val tracksCountLabel = "${item.trackCount.toArabicIndic()} ${stringResource(id = R.string.tracks_count)}"
+                val tracksCountLabel = formatTrackCountArabic(item.trackCount)
                 Text(
                     text = tracksCountLabel,
                     style = MaterialTheme.typography.bodySmall,
@@ -916,11 +920,7 @@ private fun StorageSummaryCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = stringResource(
-                            id = R.string.download_storage_summary,
-                            totalSurahs.toArabicIndic(),
-                            totalSizeBytes.formatFileSizeArabic()
-                        ),
+                        text = "${formatSurahCountArabic(totalSurahs)} · ${totalSizeBytes.formatFileSizeArabic()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = GoldPrimary,
                         maxLines = 1,
@@ -994,21 +994,7 @@ private fun DownloadedReciterCard(
 
                     if (group.reciteur.isZeroRated) {
                         Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(GoldContainer)
-                                .border(1.dp, GoldPrimary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.badge_zero_rated),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = GoldLight,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
+                        ZeroRatedBadge(compact = true)
                     }
 
                     IconButton(
@@ -1031,11 +1017,7 @@ private fun DownloadedReciterCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(
-                            id = R.string.download_storage_summary,
-                            group.surahs.size.toArabicIndic(),
-                            group.totalSizeBytes.formatFileSizeArabic()
-                        ),
+                        text = "${formatSurahCountArabic(group.surahs.size)} · ${group.totalSizeBytes.formatFileSizeArabic()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = GoldPrimary,
                         maxLines = 1,

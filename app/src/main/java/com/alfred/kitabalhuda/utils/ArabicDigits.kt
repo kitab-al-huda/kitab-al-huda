@@ -87,3 +87,37 @@ fun Int.formatPercentArabic(): String {
     val suffix = if (DigitHelper.useArabicIndic) "٪" else "%"
     return "${clamped.toArabicIndic()}$suffix"
 }
+
+/**
+ * Proper Arabic count agreement for ayahs:
+ * 1 -> آية واحدة, 2 -> آيتان, 3..10 -> N آيات, 11+ -> N آية
+ */
+fun formatAyahCountArabic(count: Int): String = when {
+    count == 1 -> "آية واحدة"
+    count == 2 -> "آيتان"
+    count in 3..10 -> "${count.toArabicIndic()} آيات"
+    else -> "${count.toArabicIndic()} آية"
+}
+
+/**
+ * Proper Arabic count agreement for playlist tracks:
+ * 0 -> بلا مقاطع, 1 -> مقطع واحد, 2 -> مقطعان, 3..10 -> N مقاطع, 11+ -> N مقطعاً
+ */
+fun formatTrackCountArabic(count: Int): String = when {
+    count <= 0 -> "بلا مقاطع"
+    count == 1 -> "مقطع واحد"
+    count == 2 -> "مقطعان"
+    count in 3..10 -> "${count.toArabicIndic()} مقاطع"
+    else -> "${count.toArabicIndic()} مقطعاً"
+}
+
+/**
+ * Proper Arabic count agreement for surahs:
+ * 1 -> سورة واحدة, 2 -> سورتان, 3..10 -> N سور, 0 / 11+ -> N سورة
+ */
+fun formatSurahCountArabic(count: Int): String = when {
+    count == 1 -> "سورة واحدة"
+    count == 2 -> "سورتان"
+    count in 3..10 -> "${count.toArabicIndic()} سور"
+    else -> "${count.toArabicIndic()} سورة"
+}

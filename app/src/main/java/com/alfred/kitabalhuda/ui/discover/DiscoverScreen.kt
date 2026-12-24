@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
@@ -38,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,8 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.alfred.kitabalhuda.R
 import com.alfred.kitabalhuda.database.dao.ListeningHistoryDao.HistoryItem
 import com.alfred.kitabalhuda.database.entity.ReciteurEntity
-import com.alfred.kitabalhuda.ui.theme.GoldContainer
-import com.alfred.kitabalhuda.ui.theme.GoldLight
+import com.alfred.kitabalhuda.ui.components.ZeroRatedBadge
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
 import com.alfred.kitabalhuda.ui.theme.TealAccent
 import com.alfred.kitabalhuda.ui.theme.TealContainer
@@ -206,25 +205,6 @@ fun DiscoverScreen(
                         .fillMaxWidth()
                         .padding(18.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = GoldLight,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(id = R.string.hadith_of_the_day),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = GoldLight,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
                     Text(
                         text = "« $hadithText »",
                         style = MaterialTheme.typography.bodyLarge,
@@ -274,16 +254,36 @@ fun DiscoverScreen(
     }
 }
 
+private val ReciterAvatarGradients = listOf(
+    listOf(Color(0xFF0E4D45), Color(0xFF2DC5A1)), // Emerald Teal
+    listOf(Color(0xFF4A3B18), Color(0xFFD4AF37)), // Royal Gold Bronze
+    listOf(Color(0xFF163D52), Color(0xFF3898B8)), // Deep Ocean
+    listOf(Color(0xFF2F4329), Color(0xFF7CB06C)), // Sage Olive
+    listOf(Color(0xFF3B2E4E), Color(0xFF8C73B5)), // Twilight Slate
+    listOf(Color(0xFF4E2D24), Color(0xFFC87D65))  // Warm Terracotta
+)
+
 @Composable
 private fun ReciterCard(
     reciter: ReciteurEntity,
     onClick: () -> Unit
 ) {
     val isZeroRated = reciter.isZeroRated
+    val gradientColors = ReciterAvatarGradients[kotlin.math.abs(reciter.id) % ReciterAvatarGradients.size]
+    val surnameLetter = reciter.nom
+        .trim()
+        .split(Regex("\\s+"))
+        .lastOrNull()
+        ?.removePrefix("ال")
+        ?.firstOrNull()
+        ?.toString()
+        ?: reciter.nom.trim().firstOrNull()?.toString()
+        ?: "ق"
 
     Card(
         modifier = Modifier
-            .width(130.dp)
+            .width(136.dp)
+            .height(196.dp)
             .shadow(4.dp, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -293,66 +293,45 @@ private fun ReciterCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Avatar Placeholder with Qari Icon
-            Box(
-                modifier = Modifier
-                    .size(68.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(listOf(TealDark, TealAccent))
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Distinct gradient avatar using surname initial (avoids identical "م" circles)
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(gradientColors)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = surnameLetter,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 Text(
-                    text = reciter.nom.trim().firstOrNull()?.toString() ?: "ق",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    fontWeight = FontWeight.Bold
+                    text = reciter.nom,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = reciter.nom,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
             if (isZeroRated) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = GoldContainer
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DataSaverOn,
-                            contentDescription = null,
-                            tint = GoldLight,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = stringResource(id = R.string.badge_zero_rated),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = GoldLight,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                }
+                ZeroRatedBadge(compact = true)
+            } else {
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }

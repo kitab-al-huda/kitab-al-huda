@@ -67,6 +67,7 @@ import com.alfred.kitabalhuda.ui.theme.TextTertiary
 import com.alfred.kitabalhuda.utils.DigitHelper
 import com.alfred.kitabalhuda.utils.PreferenceManager
 import com.alfred.kitabalhuda.utils.formatFileSizeArabic
+import com.alfred.kitabalhuda.utils.formatSpeedArabic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,7 +130,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             // Section: Appearance & Localization
-            SettingsGroupHeader(title = stringResource(id = R.string.filters))
+            SettingsGroupHeader(title = stringResource(id = R.string.settings_general_section))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -153,13 +154,10 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
 
-                    val speedLabel = when (currentSpeed) {
-                        0.5f -> stringResource(id = R.string.speed_050)
-                        0.75f -> stringResource(id = R.string.speed_075)
-                        1.25f -> stringResource(id = R.string.speed_125)
-                        1.5f -> stringResource(id = R.string.speed_150)
-                        2.0f -> stringResource(id = R.string.speed_200)
-                        else -> stringResource(id = R.string.speed_normal)
+                    val speedLabel = if (currentSpeed == 1.0f) {
+                        "${currentSpeed.formatSpeedArabic()} (عادي)"
+                    } else {
+                        currentSpeed.formatSpeedArabic()
                     }
 
                     SettingsRow(
@@ -278,7 +276,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Section: About & Privacy
-            SettingsGroupHeader(title = stringResource(id = R.string.settings))
+            SettingsGroupHeader(title = stringResource(id = R.string.settings_about_section))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -441,14 +439,10 @@ fun SettingsScreen(
             text = {
                 Column {
                     speedOptions.forEach { speed ->
-                        val label = when (speed) {
-                            0.5f -> stringResource(id = R.string.speed_050)
-                            0.75f -> stringResource(id = R.string.speed_075)
-                            1.0f -> stringResource(id = R.string.speed_normal)
-                            1.25f -> stringResource(id = R.string.speed_125)
-                            1.5f -> stringResource(id = R.string.speed_150)
-                            2.0f -> stringResource(id = R.string.speed_200)
-                            else -> "${speed}×"
+                        val label = if (speed == 1.0f) {
+                            "${speed.formatSpeedArabic()} (عادي)"
+                        } else {
+                            speed.formatSpeedArabic()
                         }
                         Row(
                             modifier = Modifier

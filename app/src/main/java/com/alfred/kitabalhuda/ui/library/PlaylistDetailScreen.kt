@@ -43,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -70,6 +71,8 @@ import com.alfred.kitabalhuda.ui.theme.TealAccent
 import com.alfred.kitabalhuda.ui.theme.TealDark
 import com.alfred.kitabalhuda.ui.theme.TextSecondary
 import com.alfred.kitabalhuda.ui.theme.TextTertiary
+import com.alfred.kitabalhuda.utils.formatAyahCountArabic
+import com.alfred.kitabalhuda.utils.formatTrackCountArabic
 import com.alfred.kitabalhuda.utils.toArabicIndic
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,7 +181,7 @@ fun PlaylistDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     val countText = buildString {
-                        append("${groups.size.toArabicIndic()} ${stringResource(id = R.string.tracks_count)}")
+                        append(formatTrackCountArabic(groups.size))
                         if (downloadedCount > 0 && uniqueGroupKeys.isNotEmpty()) {
                             append(" • ${downloadedCount.toArabicIndic()}/${uniqueGroupKeys.size.toArabicIndic()} ${stringResource(id = R.string.downloaded_badge)}")
                         }
@@ -248,27 +251,39 @@ fun PlaylistDetailScreen(
                                 }
 
                                 allDownloaded -> {
-                                    OutlinedButton(
-                                        onClick = {},
-                                        enabled = false,
-                                        modifier = Modifier.weight(1f),
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                            .border(
+                                                width = 1.dp,
+                                                color = TealAccent.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(14.dp)
+                                            ),
+                                        color = TealDark.copy(alpha = 0.45f),
                                         shape = RoundedCornerShape(14.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = TealAccent,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(id = R.string.downloaded_all_badge),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = TealAccent,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                tint = TealAccent.copy(alpha = 0.85f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(id = R.string.downloaded_all_badge),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TealAccent.copy(alpha = 0.9f),
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
 
@@ -528,7 +543,7 @@ private fun PlaylistSurahCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                val versesCount = "${group.sourate.nombreVersets.toArabicIndic()} ${stringResource(id = R.string.ayahs_count)}"
+                val versesCount = formatAyahCountArabic(group.sourate.nombreVersets)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "${group.reciteur.nom} • $versesCount",
@@ -565,7 +580,7 @@ private fun PlaylistSurahCard(
                 }
             }
 
-            // Reorder actions (Up / Down)
+            // Reorder actions (Up / Down) — keep fixed slots so columns align across every row
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (canMoveUp) {
                     IconButton(
@@ -579,6 +594,8 @@ private fun PlaylistSurahCard(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                } else {
+                    Spacer(modifier = Modifier.size(32.dp))
                 }
                 if (canMoveDown) {
                     IconButton(
@@ -592,6 +609,8 @@ private fun PlaylistSurahCard(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                } else {
+                    Spacer(modifier = Modifier.size(32.dp))
                 }
 
                 // Delete track button

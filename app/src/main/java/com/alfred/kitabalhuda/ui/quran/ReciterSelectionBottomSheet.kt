@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -76,6 +77,7 @@ import com.alfred.kitabalhuda.database.entity.ReciteurEntity
 import com.alfred.kitabalhuda.repository.CatalogSyncRepository
 import com.alfred.kitabalhuda.repository.CatalogSyncResult
 import com.alfred.kitabalhuda.repository.ReciteurRepository
+import com.alfred.kitabalhuda.ui.components.ZeroRatedBadge
 import com.alfred.kitabalhuda.ui.theme.GoldContainer
 import com.alfred.kitabalhuda.ui.theme.GoldLight
 import com.alfred.kitabalhuda.ui.theme.GoldPrimary
@@ -404,14 +406,14 @@ private fun ReciterSelectionContent(
                                     Icon(
                                         imageVector = Icons.Default.DataSaverOn,
                                         contentDescription = null,
-                                        tint = TealAccent,
+                                        tint = GoldLight,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = TealDark,
-                                    selectedLabelColor = TealAccent
+                                    selectedContainerColor = GoldContainer,
+                                    selectedLabelColor = GoldLight
                                 )
                             )
                         }
@@ -445,6 +447,40 @@ private fun ReciterSelectionContent(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+
+            if (zeroRatedOnly) {
+                Surface(
+                    color = GoldContainer.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .border(
+                            width = 0.75.dp,
+                            color = GoldPrimary.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DataSaverOn,
+                            contentDescription = null,
+                            tint = GoldLight,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(id = R.string.zero_rated_filter_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
 
             if (filteredReciters.isEmpty() && reciters.isNotEmpty()) {
                 Column(
@@ -537,31 +573,7 @@ private fun ReciterSelectionContent(
 
                                         if (isZeroRated) {
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Surface(
-                                                color = TealDark,
-                                                shape = RoundedCornerShape(4.dp)
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.DataSaverOn,
-                                                        contentDescription = null,
-                                                        tint = TealAccent,
-                                                        modifier = Modifier.size(12.dp)
-                                                    )
-                                                    Text(
-                                                        text = stringResource(id = R.string.badge_zero_rated),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = TealAccent,
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 10.sp,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
+                                            ZeroRatedBadge(compact = true)
                                         }
                                     }
 

@@ -7,6 +7,24 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.4.0] — 2026-12-24
+
+### Added
+- **Full Native Arabic RTL Layout**: Defaulted `KitabAlHudaTheme` and `MainActivity` window decor to RTL so all Compose screens, toolbars, chevrons, back arrows, and the bottom navigation bar render right-to-left even on French/English system locales (`isRtlLocale()` helper unchanged for unit tests).
+- **Clearer & Interactive « باقة التواصل » Badge**: Renamed the zero-rated badge from « بدون رصيد » to « باقة التواصل » and created a reusable clickable `ZeroRatedBadge` component that opens an explanation dialog clarifying that all reciters are free and zero-rated streaming uses social-media data plans (`باقة مواقع التواصل الاجتماعي`). Added an inline hint banner when filtering by « باقة التواصل » inside `ReciterSelectionBottomSheet`, and unified gold badge styling across Home, Reciter Picker, and Downloads.
+- **Complete Arabic Plural Formatters**: Added `formatAyahCountArabic()`, `formatTrackCountArabic()`, and `formatSurahCountArabic()` in `ArabicDigits.kt` for grammatically accurate singular, dual, and plural labels (e.g., `286 آية`, `مقطع واحد`, `سورتان`, `3 سور`, `13 سورة`).
+
+### Changed
+- **Home & Reciter Cards Polish**: Removed the duplicate « حديث اليوم » label inside the daily hadith card, filtered out ~1,200 isnad-only cross-reference stubs in `HadithManager` (diacritic-insensitive), and gave `قراء مميزون` cards uniform height (`196.dp`) with 6 distinct gradient avatars and surname initials.
+- **Playlist Detail Hierarchy & Alignment**: Toned down the passive « الكل محمّل » indicator next to the primary « تشغيل الكل » CTA and reserved fixed `32.dp` slots for reorder arrows (`^` / `v`) so action columns align vertically across every row.
+- **Settings & About Copy**: Renamed misleading Settings section headers (`تصفية` → `التفضيلات`, `الإعدادات` → `معلومات`), formatted playback speed digits dynamically via `formatSpeedArabic()`, and refined About copy to remove internal implementation jargon (`AES-256-CBC`) and unavailable content claims.
+
+### Fixed
+- **Tab & Playlist Detail Navigation Bugs**: Replaced direct `findNavController().navigate(R.id.navigation_quran)` calls in `DiscoverFragment` and `RemoteDialogFragment` with `BottomNavigationView.selectedItemId` so returning to Home always works, and registered `PlaylistDetailFragment` as a proper `mobile_navigation.xml` destination (`navigation_playlist_detail`) instead of replacing the entire `NavHostFragment`.
+- **Listening History Deduplication**: Deduplicated repeated `(surah, reciter)` entries in `HistoryViewModel` while keeping the most recent playback at the top.
+
+---
+
 ## [2.3.0] — 2026-12-21
 
 ### Added

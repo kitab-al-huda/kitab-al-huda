@@ -49,7 +49,7 @@ fun isRtlLocale(): Boolean {
 
 @Composable
 fun KitabAlHudaTheme(
-    layoutDirection: LayoutDirection = if (isRtlLocale()) LayoutDirection.Rtl else LayoutDirection.Ltr,
+    layoutDirection: LayoutDirection = LayoutDirection.Rtl,
     content: @Composable () -> Unit
 ) {
     CompositionLocalProvider(
