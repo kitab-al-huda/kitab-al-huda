@@ -56,7 +56,7 @@ class DiscoverFragment : Fragment() {
                     val playerUiState by playerViewModel.playerUiState.observeAsState(PlayerUiState.Idle)
 
                     val lastPlayedItem = historyList.firstOrNull()
-                    val bottomPadding = if (playerUiState !is PlayerUiState.Idle) 64 else 0
+                    val bottomPadding = if (playerUiState !is PlayerUiState.Idle) 88 else 0
 
                     DiscoverScreen(
                         greeting = TimeOfDayManager.getGreeting(),
